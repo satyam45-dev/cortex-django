@@ -1,0 +1,58 @@
+[project]
+name = "cortex"
+version = "0.1.0"
+description = "Enterprise agentic knowledge system — Django backend"
+requires-python = ">=3.13"
+dependencies = [
+    "django>=5.2,<5.3",
+    "django-ninja>=1.6",
+    "uvicorn[standard]>=0.34",
+    "psycopg[binary,pool]>=3.2",
+    "pgvector>=0.3",
+    "celery[redis]>=5.4",
+    "redis>=5.2",
+    "openai>=1.60",
+    "pydantic>=2.10",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-django>=4.9",
+    "pytest-asyncio>=0.25",
+    "pytest-cov>=6.0",
+    "respx>=0.22",
+    "httpx>=0.28",
+    "ruff>=0.9",
+    "mypy>=1.14",
+    "django-stubs[compatible-mypy]>=5.1",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "DJ", "RUF"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["mypy_django_plugin.main"]
+# Only cortex/ is strict. config/ carries settings modules whose `from .base import *`
+# mypy cannot type, and tests/ uses fixtures whose types are pytest's business.
+files = ["cortex"]
+
+[[tool.mypy.overrides]]
+module = ["pgvector.*", "celery.*"]
+ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "config.settings.test"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+asyncio_mode = "auto"
+python_files = ["test_*.py"]
+testpaths = ["tests"]
