@@ -1,0 +1,375 @@
+{
+  "company": "Vantage Labs",
+  "as_of": "2026-08-21",
+  "note": "Derived from seeder/fixtures/. Issues are identified by summary because Jira assigns keys at seed time. The corpus spans three sources: Jira (issues.json), Notion (notion.json) and Gmail (gmail.json).",
+  "projects": {
+    "ATLAS": {
+      "name": "Atlas",
+      "lead": "Priya Raman"
+    },
+    "BEACON": {
+      "name": "Beacon",
+      "lead": "Tomas Ferreira"
+    },
+    "COMET": {
+      "name": "Comet",
+      "lead": "Oskar Nowak"
+    }
+  },
+  "facts": {
+    "atlas_launch": {
+      "original_date": "2026-06-30",
+      "revised_date": "2026-08-14",
+      "reason": "The payment provider did not deliver the v3 refunds sandbox, which blocked the refunds epic. A biller that cannot process a refund was judged not launchable.",
+      "decided_by": "Marcus Whitfield, confirmed by Fatima Al-Rashid",
+      "note_for_multi_hop": "Jira never names the provider. The Notion page 'Atlas Q2 Plan' names Nordwind Payments and gives the partner contact; the Gmail message 'Nordwind Payments: v3 refunds sandbox delayed' (2026-06-08) carries the delay announcement and its reason. No single source holds the chain."
+    },
+    "atlas_blocked_issues": [
+      {
+        "summary": "Integrate refunds API with the payment provider sandbox",
+        "owner": "Priya Raman",
+        "blocked_by": "The payment provider has not delivered the v3 refunds sandbox.",
+        "blocker_type": "external vendor",
+        "root_cause": "Provider slipped the v3 refunds sandbox with no firm date."
+      },
+      {
+        "summary": "Refund reconciliation nightly job",
+        "owner": "Aisha Okonkwo",
+        "blocked_by": "Depends on the refunds API integration.",
+        "blocker_type": "transitive on an external blocker",
+        "root_cause": "Same provider sandbox delay, one hop removed."
+      },
+      {
+        "summary": "Chargeback webhook receiver",
+        "owner": "Diego Santos",
+        "blocked_by": "The provider has not published the v3 webhook signature-verification spec.",
+        "blocker_type": "external vendor",
+        "root_cause": "v2 signing documentation does not apply to v3; the header name and canonicalisation changed."
+      },
+      {
+        "summary": "Refund request API for support agents",
+        "owner": "Aisha Okonkwo",
+        "blocked_by": "Depends on the refunds API integration.",
+        "blocker_type": "transitive on an external blocker",
+        "root_cause": "Same provider sandbox delay."
+      },
+      {
+        "summary": "Usage event schema alignment with Beacon",
+        "owner": "Priya Raman",
+        "blocked_by": "Was blocked on Beacon freezing the v2 event envelope. Now resolved.",
+        "blocker_type": "internal cross-team",
+        "root_cause": "The Beacon v2 envelope freeze waited on the identity resolution rewrite. Both have since landed.",
+        "resolved": true
+      }
+    ],
+    "deadline_changes": [
+      {
+        "summary": "Integrate refunds API with the payment provider sandbox",
+        "original": "2026-06-15",
+        "current": "2026-08-07",
+        "changes": 2,
+        "reason": "Provider sandbox delay, twice."
+      },
+      {
+        "summary": "Refund reconciliation nightly job",
+        "original": "2026-06-22",
+        "current": "2026-08-14",
+        "changes": 2,
+        "reason": "Transitively blocked on the refunds integration."
+      },
+      {
+        "summary": "Chargeback webhook receiver",
+        "original": "2026-06-29",
+        "current": "2026-07-31",
+        "changes": 1,
+        "reason": "Missing v3 webhook signing spec."
+      },
+      {
+        "summary": "Metered usage billing engine",
+        "original": "2026-06-30",
+        "current": "2026-08-14",
+        "changes": 1,
+        "reason": "Follows the revised launch date; not itself late."
+      },
+      {
+        "summary": "Launch readiness review for the billing platform",
+        "original": "2026-06-26",
+        "current": "2026-08-11",
+        "changes": 1,
+        "reason": "First review was no-go on blocked refunds and chargebacks."
+      },
+      {
+        "summary": "Usage event schema alignment with Beacon",
+        "original": "2026-06-05",
+        "current": "2026-07-03",
+        "changes": 1,
+        "reason": "Beacon envelope freeze slipped behind the identity rewrite."
+      },
+      {
+        "summary": "Freeze the v2 event envelope",
+        "original": "2026-05-29",
+        "current": "2026-07-03",
+        "changes": 2,
+        "reason": "Blocked on the identity resolution rewrite."
+      },
+      {
+        "summary": "Identity resolution rewrite",
+        "original": "2026-05-22",
+        "current": "2026-06-26",
+        "changes": 1,
+        "reason": "Scope grew after the shared-IP mis-merge bug."
+      },
+      {
+        "summary": "Refund request API for support agents",
+        "original": "2026-07-03",
+        "current": "2026-08-14",
+        "changes": 1,
+        "reason": "Blocked on the refunds integration."
+      },
+      {
+        "summary": "Tax calculation for EU VAT and US sales tax",
+        "original": "2026-07-31",
+        "current": "2026-08-21",
+        "changes": 1,
+        "reason": "Compliance review of rate storage."
+      },
+      {
+        "summary": "Event ingestion backpressure handling",
+        "original": "2026-07-10",
+        "current": "2026-08-07",
+        "changes": 1,
+        "reason": "Blocked on a Kafka partition quota increase."
+      },
+      {
+        "summary": "In-app plan management screens",
+        "original": "2026-07-24",
+        "current": "2026-09-04",
+        "changes": 1,
+        "reason": "Blocked on the Atlas billing portal API."
+      }
+    ],
+    "cross_project_dependencies": [
+      {
+        "from": "ATLAS / Usage event schema alignment with Beacon",
+        "to": "BEACON / Freeze the v2 event envelope",
+        "status": "resolved 2026-07-03"
+      },
+      {
+        "from": "BEACON / Freeze the v2 event envelope",
+        "to": "BEACON / Identity resolution rewrite",
+        "status": "resolved 2026-06-26"
+      },
+      {
+        "from": "COMET / In-app plan management screens",
+        "to": "ATLAS / Customer-facing billing portal skeleton",
+        "status": "open"
+      }
+    ],
+    "blocked_issues_by_project": {
+      "ATLAS": 4,
+      "BEACON": 1,
+      "COMET": 1
+    },
+    "owners": {
+      "refunds": "Priya Raman",
+      "reconciliation": "Aisha Okonkwo",
+      "chargebacks": "Diego Santos",
+      "beacon_envelope": "Tomas Ferreira",
+      "identity_resolution": "Nadia Haddad",
+      "comet_plan_management": "Oskar Nowak"
+    },
+    "vendor": {
+      "name": "Nordwind Payments",
+      "contact": "Ines Brandt, Partner Success Manager, ines.brandt@nordwindpayments.example",
+      "named_in": "notion:Atlas Q2 Plan",
+      "never_named_in": "jira",
+      "root_cause": "Nordwind's settlement-ledger migration overran, so the v3 refunds sandbox could not reach parity with production.",
+      "delay_notices": [
+        {
+          "date": "2026-06-08",
+          "source": "gmail",
+          "subject": "Nordwind Payments: v3 refunds sandbox delayed",
+          "says": "29 May commitment missed; revised expectation 'late July', no firm date; v3 webhook signing spec written but unpublished; do not build against the v2 signing document."
+        },
+        {
+          "date": "2026-07-09",
+          "source": "gmail",
+          "subject": "Nordwind Payments: refunds sandbox — second revision to the date",
+          "says": "Late July will not hold either; new expectation first week of August, with engineering sign-off."
+        },
+        {
+          "date": "2026-08-05",
+          "source": "gmail",
+          "subject": "Nordwind Payments: v3 refunds sandbox is live",
+          "says": "Sandbox available with settlement files, at parity with production."
+        }
+      ]
+    }
+  },
+  "questions": [
+    {
+      "question": "Which issues in Project Atlas are blocked, and why?",
+      "expected_answer": "Four Atlas issues are currently blocked: the refunds API integration (Priya Raman) and the chargeback webhook receiver (Diego Santos) are blocked directly on the payment provider - the v3 refunds sandbox has not been delivered and the v3 webhook signing spec has not been published. The refund reconciliation nightly job and the support-agent refund request API (both Aisha Okonkwo) are blocked transitively on the refunds integration. A fifth, the Beacon usage event schema alignment, was blocked on Beacon's v2 envelope freeze and is now resolved.",
+      "expected_sources": [
+        "Integrate refunds API with the payment provider sandbox",
+        "Chargeback webhook receiver",
+        "Refund reconciliation nightly job",
+        "Refund request API for support agents"
+      ],
+      "requires": [
+        "jira_search_issues",
+        "jira_get_comments"
+      ]
+    },
+    {
+      "question": "What was the original due date of the Atlas issue \"Integrate refunds API with the payment provider sandbox\", and how many times did it move?",
+      "expected_answer": "The refunds API integration was originally due 2026-06-15. It moved twice, to 2026-07-10 and then to 2026-08-07, both times because the payment provider had not delivered the v3 refunds sandbox.",
+      "expected_sources": [
+        "Integrate refunds API with the payment provider sandbox"
+      ],
+      "requires": [
+        "jira_search_issues",
+        "jira_get_issue_history"
+      ],
+      "note": "Names the issue explicitly. Atlas has four refunds issues with different histories, so a question phrased as \"the refunds work\" is ambiguous and would fail the eval against a correct answer about a different issue."
+    },
+    {
+      "question": "Why did the Atlas billing launch move from June to August?",
+      "expected_answer": "The launch moved from 2026-06-30 to 2026-08-14 because the refunds epic was blocked on the payment provider's v3 refunds sandbox, and the launch readiness review was a no-go on the grounds that a biller which cannot process a refund is not launchable.",
+      "expected_sources": [
+        "Launch readiness review for the billing platform",
+        "Metered usage billing engine",
+        "Integrate refunds API with the payment provider sandbox"
+      ],
+      "requires": [
+        "jira_search_issues",
+        "jira_get_comments"
+      ]
+    },
+    {
+      "question": "Which Atlas work was held up by another team rather than by a vendor?",
+      "expected_answer": "The usage event schema alignment was held up by Beacon, which could not freeze the v2 event envelope until the identity resolution rewrite landed. It was blocked for about four weeks and resolved on 2026-07-03.",
+      "expected_sources": [
+        "Usage event schema alignment with Beacon",
+        "Freeze the v2 event envelope",
+        "Identity resolution rewrite"
+      ],
+      "requires": [
+        "jira_search_issues",
+        "jira_get_comments"
+      ]
+    },
+    {
+      "question": "Who owns the chargeback work and what is the security concern raised on it?",
+      "expected_answer": "Diego Santos owns the chargeback webhook receiver. Julian Vega objected to shipping it without signature verification, because an unauthenticated webhook that opens dispute records is an abuse vector even behind a feature flag. It remains blocked rather than shipped unverified.",
+      "expected_sources": [
+        "Chargeback webhook receiver"
+      ],
+      "requires": [
+        "jira_search_issues",
+        "jira_get_comments"
+      ]
+    }
+  ],
+  "multi_hop_questions": [
+    {
+      "question": "Why was the payment integration delayed and how did it affect the launch date?",
+      "expected_answer": "The Atlas billing launch moved from 2026-06-30 to 2026-08-14 because Nordwind Payments, the payments vendor, failed to deliver the v3 refunds sandbox it had committed to for 29 May. Nordwind's own settlement-ledger migration overran, and the v3 refunds endpoints read from that ledger, so the sandbox could not be brought to parity with production. Ines Brandt of Nordwind gave notice by email on 2026-06-08 with no firm new date. Without the sandbox the refunds integration could not be certified, which blocked reconciliation and the support-agent refund API behind it; the chargeback receiver was separately blocked on the unpublished v3 webhook signing specification. Marcus Whitfield recommended the new date on 2026-06-11 on the grounds that a biller which cannot process a refund is not launchable, and Fatima Al-Rashid approved it on 2026-06-12.",
+      "hops": [
+        {
+          "source": "jira",
+          "fact": "The refunds integration is blocked 'on the provider'; the due date moved twice; a comment points at an emailed delay notice and at the Atlas launch plan. The vendor is never named."
+        },
+        {
+          "source": "notion",
+          "fact": "'Atlas Q2 Plan' names the vendor as Nordwind Payments, gives the original 2026-06-30 launch date and the 29 May sandbox commitment, and records that Nordwind sends delivery news by email rather than through the partner portal."
+        },
+        {
+          "source": "gmail",
+          "fact": "Nordwind's 2026-06-08 notice states the reason (settlement-ledger migration overrun) and the absence of a firm date; the 2026-06-11 and 2026-06-12 thread carries the recommendation and approval of the 14 August launch."
+        }
+      ],
+      "requires": [
+        "jira_search_issues",
+        "jira_get_comments",
+        "notion_search",
+        "notion_get_page",
+        "gmail_search",
+        "gmail_get_message"
+      ],
+      "unanswerable_from_single_source": true,
+      "note": "The cross-source acceptance question. Jira alone yields 'blocked on the provider' with no cause; Notion alone names a vendor but not what they said; Gmail alone has the notice but not which issues it blocked."
+    },
+    {
+      "question": "Who at the payment vendor told us about the delay, and when?",
+      "expected_answer": "Ines Brandt, Partner Success Manager at Nordwind Payments, on 2026-06-08. She sent a second revision on 2026-07-09 and confirmed the sandbox was live on 2026-08-05. Jira records none of this: the Atlas Q2 Plan in Notion names Nordwind and identifies Ines Brandt as the escalation contact, and the messages themselves are in email.",
+      "hops": [
+        {
+          "source": "notion",
+          "fact": "'Atlas Q2 Plan' names Nordwind Payments and Ines Brandt as the named escalation contact who sends delay notices by email."
+        },
+        {
+          "source": "gmail",
+          "fact": "The 2026-06-08 message from ines.brandt@nordwindpayments.example is the delay notice itself, with two follow-ups on 2026-07-09 and 2026-08-05."
+        }
+      ],
+      "requires": [
+        "notion_search",
+        "notion_get_page",
+        "gmail_search",
+        "gmail_get_message"
+      ],
+      "unanswerable_from_single_source": true,
+      "note": "Jira contributes nothing here, which is the point: a question about who said what to whom cannot be answered from a tracker."
+    },
+    {
+      "question": "Which blocked Atlas issues rest on a dependency the Q2 plan never anticipated?",
+      "expected_answer": "The chargeback webhook receiver, owned by Diego Santos. The Q2 plan assumed the v2 webhook signing document would carry over to v3 and recorded that assumption as a risk; it did not. Nordwind confirmed on 2026-06-08 that the header name and the canonicalisation both changed in v3 and that the v3 specification was unpublished, so Diego could not verify a signature at all. The specification was finally published on 2026-08-03. The other blocked issues — the refunds integration, the reconciliation job and the support-agent refund API — all rest on the sandbox dependency the plan did anticipate.",
+      "hops": [
+        {
+          "source": "notion",
+          "fact": "'Atlas Q2 Plan' lists the planned Nordwind dependencies and records, under risks, the assumption that the v2 webhook signing document would carry over."
+        },
+        {
+          "source": "jira",
+          "fact": "The chargeback webhook receiver is blocked, and Diego's comment says the v2 signing doc does not apply to v3 because the header name and canonicalisation changed."
+        },
+        {
+          "source": "gmail",
+          "fact": "Nordwind's 2026-06-08 notice confirms the v3 spec is unpublished and warns against building on v2; the 2026-08-03 devrel message publishes it and lists what changed."
+        }
+      ],
+      "requires": [
+        "notion_search",
+        "notion_get_page",
+        "jira_search_issues",
+        "jira_get_comments",
+        "gmail_search"
+      ],
+      "unanswerable_from_single_source": true,
+      "note": "Requires distinguishing a planned dependency from an unplanned one, which only the plan document establishes."
+    },
+    {
+      "question": "When did the v3 webhook signing specification finally arrive, and which ticket was waiting on it?",
+      "expected_answer": "Nordwind published the v3 webhook signature-verification specification on 2026-08-03. The Atlas chargeback webhook receiver, owned by Diego Santos, was the ticket waiting on it — it could not accept a production webhook without a specification to verify signatures against. The published spec changed the signature header to Nordwind-Signature-V3 and canonicalises the raw body plus timestamp rather than parsed JSON with sorted keys.",
+      "hops": [
+        {
+          "source": "gmail",
+          "fact": "The 2026-08-03 message from Nordwind developer relations publishes the specification and details what changed from v2."
+        },
+        {
+          "source": "jira",
+          "fact": "The chargeback webhook receiver is the issue blocked on that specification, per Diego Santos's comments."
+        }
+      ],
+      "requires": [
+        "gmail_search",
+        "gmail_get_message",
+        "jira_search_issues",
+        "jira_get_comments"
+      ],
+      "unanswerable_from_single_source": true,
+      "note": "Runs the chain backwards — email first, then the ticket — so a run that only ever starts in Jira will miss the date."
+    }
+  ]
+}
