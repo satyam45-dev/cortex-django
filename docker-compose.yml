@@ -1,6 +1,8 @@
 # Local dependencies. Postgres holds relational data AND vectors (one database,
-# by design — DECISIONS.md §2.4). Redis is here only as the Celery broker, and
-# only until the `write-approvals` deploy decision (DECISIONS.md §2.2).
+# by design: one connection string, one backup, one transaction boundary — and
+# the transaction boundary is the point, because it is what lets an insert and
+# an enqueue commit together. Redis is here only as the Celery broker, and only
+# until the queue moves to Postgres for deployment.
 services:
   db:
     image: pgvector/pgvector:pg16
