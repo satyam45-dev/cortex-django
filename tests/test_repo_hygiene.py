@@ -88,3 +88,35 @@ def test_working_tree_has_no_private_planning_references(name: str, pattern: str
         "pattern is deliberately broader than the leak it hunts, and a false "
         "positive costs one sentence while a missed leak ships the private plan."
     )
+
+
+@pytest.mark.skipif(not _is_git_repo(), reason="not a git working tree")
+def test_the_check_detects_a_planted_reference() -> None:
+    """The negative control, without which the check above proves nothing.
+
+    A `git grep` that is silently searching the wrong tree, or an `--untracked`
+    that stopped honouring the ignore lists, reports "no matches" for every
+    pattern — which is indistinguishable from a clean repository. So a file
+    carrying a reference is written into the working tree and the check is
+    required to find it.
+
+    The planted string is assembled at runtime from fragments for the same
+    reason the patterns are: written out whole, it would be a literal in this
+    file and the real check would match it.
+    """
+    planted = REPO_ROOT / "tests" / "_planted_leak_check.txt"
+    marker = "PL" + "AN" + ".md"
+    _, pattern = PRIVATE_PATTERNS[1]
+    try:
+        planted.write_text(f"see {marker} for the rationale\n")
+        result = subprocess.run(
+            ["git", "grep", "--untracked", "-I", "-l", "-E", pattern],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, "the planted reference was not detected"
+        assert "tests/_planted_leak_check.txt" in result.stdout
+    finally:
+        planted.unlink(missing_ok=True)

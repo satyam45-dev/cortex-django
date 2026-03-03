@@ -1,0 +1,177 @@
+"""POST /api/chat — record a question and queue the run that answers it.
+
+Ports `internal/api/chat.go`.
+
+The body is decoded by hand rather than through a Ninja request schema, and the
+reason is the failure table in the contract: each rejection has an exact status
+and an exact message, in a defined order, and three of them (the content type,
+the size cap, the undecodable body) have to be decided *before* any schema could
+run. Ninja's own validation failure is a 422 with a different shape, so routing
+these through it would mean reshaping its output back into the contract anyway.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+from uuid import UUID
+
+from django.conf import settings
+from django.core.exceptions import RequestDataTooBig
+from django.db import transaction
+from django.http import HttpRequest
+from ninja import Schema, Status
+
+from cortex.api.auth import current_user
+from cortex.api.errors import BadRequest, NotFound, PayloadTooLarge, UnsupportedMediaType
+from cortex.api.router import api
+from cortex.models import AgentRun, Conversation, Message
+from cortex.tasks import get_enqueuer
+
+logger = logging.getLogger(__name__)
+
+# Caps the conversation title derived from the first message.
+MAX_TITLE_CHARS = 80
+
+# Caps the request body. Without it a single large POST is read entirely into
+# memory before validation can reject it. `DATA_UPLOAD_MAX_MEMORY_SIZE` is set
+# to the same number so Django's own guard and this one agree.
+MAX_REQUEST_BYTES = 64 * 1024
+
+# Caps a single user message. This is not a one-off cost: the stored message is
+# replayed to the model on every later turn of the conversation, and on every
+# iteration of the agent loop, so an oversized one is charged again and again.
+MAX_MESSAGE_CHARS = 8000
+
+# The zero UUID, rejected explicitly — see the comment in `_conversation_id`.
+ZERO_UUID = UUID(int=0)
+
+
+class ChatResponse(Schema):
+    """The 202 body. Mirrors `ChatResponse` in the frozen contract.
+
+    There is deliberately no `answer` field. An agent run makes a dozen LLM
+    calls and several upstream round trips, which is far longer than a request
+    should be held open — so the caller gets a run to poll and the work happens
+    on the queue.
+    """
+
+    conversation_id: UUID
+    run_id: UUID
+
+
+@api.post("/chat", response={202: ChatResponse}, url_name="chat")
+def create_chat(request: HttpRequest) -> Status[ChatResponse]:
+    payload = _decode(request)
+    message = _message(payload)
+    conversation_id = _conversation_id(payload)
+
+    user = current_user(request)
+    enqueuer = get_enqueuer()
+
+    with transaction.atomic():
+        if conversation_id is None:
+            conversation = Conversation.objects.create(user=user, title=_title(message))
+        else:
+            # Ownership is a predicate in the queryset, never a check in Python.
+            # The id comes straight from the caller, and a lookup that finds the
+            # row first and compares the owner afterwards is one forgotten
+            # comparison away from an IDOR.
+            try:
+                conversation = Conversation.objects.get(id=conversation_id, user=user)
+            except Conversation.DoesNotExist as exc:
+                raise NotFound("conversation not found") from exc
+
+        Message.objects.create(conversation=conversation, role="user", content=message)
+        run = AgentRun.objects.create(
+            conversation=conversation,
+            query=message,
+            status="pending",
+            model=settings.LLM_MODEL,
+        )
+        run_id = run.id
+
+        # Deferred to commit: Celery cannot enqueue inside this transaction, so
+        # the next best thing is to make sure nothing is queued that references
+        # a row which was rolled back. The opposite window — committed rows with
+        # no queued job — stays open, and the pending-run reaper is what closes
+        # it.
+        transaction.on_commit(lambda: enqueuer.enqueue_agent_run(run_id))
+
+    logger.info(
+        "chat: run enqueued",
+        extra={"run_id": str(run_id), "conversation_id": str(conversation.id)},
+    )
+    return Status(202, ChatResponse(conversation_id=conversation.id, run_id=run_id))
+
+
+def _decode(request: HttpRequest) -> dict[str, Any]:
+    """Read and decode the request body, enforcing the transport-level rules.
+
+    The content-type check is CSRF defence, not validation. Without it this
+    endpoint is a CORS-"simple" request that any page the user happens to be
+    visiting could POST cross-origin with no preflight at all, spending real
+    money on LLM calls.
+    """
+    if request.content_type != "application/json":
+        raise UnsupportedMediaType()
+
+    try:
+        raw = request.body
+    except RequestDataTooBig as exc:
+        raise PayloadTooLarge() from exc
+    if len(raw) > MAX_REQUEST_BYTES:
+        raise PayloadTooLarge()
+
+    try:
+        decoded = json.loads(raw)
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise BadRequest("invalid JSON body") from exc
+    if not isinstance(decoded, dict):
+        raise BadRequest("invalid JSON body")
+    return decoded
+
+
+def _message(payload: dict[str, Any]) -> str:
+    raw = payload.get("message")
+    message = raw.strip() if isinstance(raw, str) else ""
+    if not message:
+        raise BadRequest("message is required")
+    if len(message) > MAX_MESSAGE_CHARS:
+        raise BadRequest(f"message must be at most {MAX_MESSAGE_CHARS} characters")
+    return message
+
+
+def _conversation_id(payload: dict[str, Any]) -> UUID | None:
+    """Parse `conversation_id`, which is optional by absence and never by value.
+
+    The Go version used `uuid.Nil` as the "not supplied" sentinel, and an
+    explicit `"00000000-0000-0000-0000-000000000000"` in the body parsed to
+    exactly that — indistinguishable from an absent field. So instead of 404ing
+    a conversation that does not exist, it silently started a brand new one.
+    Absence is `None` here, and the zero UUID is rejected on its own line.
+    """
+    raw = payload.get("conversation_id")
+    if raw is None or raw == "":
+        return None
+    if not isinstance(raw, str):
+        raise BadRequest("conversation_id must be a UUID")
+    try:
+        conversation_id = UUID(raw)
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise BadRequest("conversation_id must be a UUID") from exc
+    if conversation_id == ZERO_UUID:
+        raise BadRequest("conversation_id must not be the zero UUID")
+    return conversation_id
+
+
+def _title(message: str) -> str:
+    """The conversation title: the message, cut to 80 characters.
+
+    Counted in characters and not bytes, so a title made of multi-byte text is
+    not split through the middle of one.
+    """
+    if len(message) <= MAX_TITLE_CHARS:
+        return message
+    return message[:MAX_TITLE_CHARS].strip() + "…"
