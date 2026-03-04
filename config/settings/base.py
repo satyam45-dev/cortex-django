@@ -200,6 +200,23 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_DEFAULT_QUEUE = "agent_runs"
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
+# Task modules are listed explicitly rather than autodiscovered. `autodiscover_tasks`
+# looks for a module named `tasks` inside each app, and `cortex.tasks` is a
+# package whose __init__ is deliberately Celery-free — so autodiscovery would
+# import the enqueue side and find no tasks at all.
+CELERY_IMPORTS = ("cortex.tasks.runs",)
+
+# The reaper runs in-process with the worker (`celery -A config worker -B`)
+# rather than as its own service: Render charges per service, and a sweep that
+# runs once a minute does not justify one.
+CELERY_BEAT_SCHEDULE = {
+    "reap-pending-runs": {
+        "task": "cortex.reap_pending_runs",
+        "schedule": 60.0,
+        "options": {"queue": "agent_runs"},
+    }
+}
+
 # How long a run may sit `pending` before the reaper fails it. This exists only
 # because Celery cannot enqueue inside our database transaction: the broker is
 # a different system, so the enqueue is a second write and a process death

@@ -16,4 +16,8 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.dev")
 
 app = Celery("cortex")
 app.config_from_object("django.conf:settings", namespace="CELERY")
-app.autodiscover_tasks(["cortex"])
+# Task modules come from CELERY_IMPORTS in settings rather than from
+# autodiscovery. Autodiscovery imports `<app>.tasks` and registers whatever it
+# finds there; `cortex.tasks.__init__` is deliberately Celery-free — it is the
+# enqueue side, which the API imports and which must not pull Celery in — so
+# there would be nothing there to find.

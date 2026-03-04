@@ -61,6 +61,11 @@ ignore = [
 # Hand-editing a generated file to satisfy a linter also guarantees the next
 # `makemigrations` reintroduces the complaint.
 "*/migrations/*.py" = ["RUF012"]
+# SIM300 ("Yoda condition") misfires on the assertions in this suite: it reads
+# `module.SOME_SETTING == expected` as a constant-on-the-left comparison and
+# proposes swapping the operands, which would leave every assertion reading
+# backwards. The rule stays on for the application code, where it does not trip.
+"tests/*" = ["SIM300"]
 
 [tool.mypy]
 python_version = "3.13"
@@ -73,6 +78,15 @@ files = ["cortex"]
 [[tool.mypy.overrides]]
 module = ["pgvector.*", "celery.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Celery ships no type information, so `shared_task` resolves to Any and strict
+# mode's `disallow_untyped_decorators` rejects every task it decorates. The rule
+# is worth keeping everywhere else — it is what stops a decorator silently
+# erasing a function's signature — so it is relaxed for the one module whose
+# whole content is Celery-decorated entry points, rather than globally.
+module = ["cortex.tasks.runs"]
+disallow_untyped_decorators = false
 
 [tool.django-stubs]
 django_settings_module = "config.settings.test"
