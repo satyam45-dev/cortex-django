@@ -16,3 +16,9 @@ build/
 node_modules/
 .next/
 evals/results/*.jsonl
+
+# Celery beat's own schedule database, written by `celery -A config worker -B`
+# into the working directory. Local runtime state, not source.
+celerybeat-schedule
+celerybeat-schedule.*
+celerybeat.pid
