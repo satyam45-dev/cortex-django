@@ -1,15 +1,5 @@
-"""The whole schema.
-
-Every model sets `db_table` and `db_column` explicitly, matching the table and
-column names of the Go implementation. That is not cosmetic: the two backends
-are meant to be interchangeable against one database, and a Django default like
-`cortex_agentrun` or an implicit `conversation_id_id` would make them two
-different schemas that merely resemble each other.
-
-Several constraints below look redundant until you know what they are load
-bearing for. Those reasons are written at the constraint rather than left to be
-rediscovered.
-"""
+"""Database models. Table and column names match the reference implementation so
+one database can serve either backend."""
 
 from __future__ import annotations
 
@@ -18,20 +8,14 @@ import uuid
 from django.db import models
 from pgvector.django import HnswIndex, VectorField
 
-# ----------------------------------------------------------------- identity --
-
 
 class User(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, db_column="id")
     email = models.TextField(unique=True)
     name = models.TextField(null=True)
     avatar_url = models.TextField(null=True)
-    # Null is legitimate: the dev, eval and bearer-token users never sign in
-    # through Google. So uniqueness has to be a partial index rather than a
-    # column constraint, or the second such user collides on NULL.
+    # Null for the dev, eval and bearer users, so uniqueness must be partial.
     google_sub = models.TextField(null=True)
-    # With this on (or with zero connections) a user's runs use the shared demo
-    # workspace. Demo and user sources are never mixed within one run.
     use_demo_workspace = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -47,9 +31,6 @@ class User(models.Model):
 
     def __str__(self) -> str:
         return self.email
-
-
-# ------------------------------------------------------------ conversations --
 
 
 class Conversation(models.Model):
@@ -75,12 +56,8 @@ class Message(models.Model):
     )
     role = models.TextField()
     content = models.TextField()
-    # Links an assistant message to the run that produced it, so a reopened
-    # conversation can resolve its [n] citation markers through the run's trace.
-    #
-    # SET_NULL rather than CASCADE, deliberately: deleting a run's bookkeeping
-    # must not delete the conversation's visible history. Null for user messages
-    # and for anything written before this link existed.
+    # Lets a reopened conversation resolve its [n] markers through the run's trace.
+    # SET_NULL, not CASCADE: deleting a run must not delete visible history.
     agent_run = models.ForeignKey(
         "AgentRun",
         on_delete=models.SET_NULL,
@@ -101,9 +78,6 @@ class Message(models.Model):
                 name="messages_role_check",
             )
         ]
-
-
-# -------------------------------------------------------------------- runs --
 
 
 class AgentRun(models.Model):
@@ -157,24 +131,15 @@ class LLMCall(models.Model):
 
 
 class RunEvent(models.Model):
-    """The append-only transcript of one run.
-
-    This is the system's only durable record of *how* an answer was reached, and
-    two features are built directly on it: the live event stream, and pause/
-    resume, which rebuilds the model's entire conversation from these rows
-    alone. That second one is why payload completeness is a hard requirement
-    rather than a nicety — a turn that is not recorded is a turn a resumed run
-    never saw.
-
-    `seq` is gap-free per run and the unique constraint is what enforces it.
-    Ordering is by seq and never by timestamp, because two events written inside
-    one transaction can share a timestamp.
-    """
+    """Append-only transcript of a run. Pause/resume rebuilds the model's whole
+    conversation from these rows, so payloads must be complete enough to replay."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, db_column="id")
     agent_run = models.ForeignKey(
         AgentRun, on_delete=models.CASCADE, db_column="agent_run_id", related_name="events"
     )
+    # Ordering is by seq, never by timestamp: events written in one transaction
+    # share a timestamp. The unique constraint keeps seq gap-free.
     seq = models.IntegerField()
     type = models.TextField()
     payload = models.JSONField(default=dict)
@@ -189,18 +154,9 @@ class RunEvent(models.Model):
         ]
 
 
-# ------------------------------------------------------- tools and evidence --
-
-
 class ToolCall(models.Model):
-    """The queryable projection of what run_events already records.
-
-    Duplicated on purpose: the transcript is an append-only log meant to be
-    replayed in order, while this is what the trace endpoint reads and what
-    answers "which tools fail most?" or "what is p95 Jira latency?". Storing a
-    short result_summary rather than the whole observation keeps it cheap to
-    scan; the full text stays in the event.
-    """
+    """Queryable projection of what the transcript already records; the trace
+    endpoint reads this rather than replaying events."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, db_column="id")
     agent_run = models.ForeignKey(
@@ -209,6 +165,7 @@ class ToolCall(models.Model):
     seq = models.IntegerField()
     tool_name = models.TextField()
     arguments = models.JSONField(default=dict)
+    # A summary rather than the whole observation, so this stays cheap to scan.
     result_summary = models.TextField(null=True)
     evidence_count = models.IntegerField(default=0)
     latency_ms = models.IntegerField(null=True)
@@ -228,24 +185,13 @@ class ToolCall(models.Model):
 
 
 class Evidence(models.Model):
-    """Every citable source a run touched.
-
-    `seq` is the citation number the model is shown and cites by: 1..N per run,
-    assigned in discovery order. It is stored rather than derived from row order
-    because the primary key is a uuid and "the third row" is not a stable
-    concept.
-
-    The two unique constraints do different jobs and both are needed.
-    (run, seq) is the citation number. (run, source, external_id) is the per-run
-    dedupe: two tool calls that both surface the same issue must produce one
-    citation number, not two the model then uses interchangeably. `tool_call`
-    therefore records the call that FIRST surfaced the item.
-    """
+    """Citable sources a run touched. seq is the citation number the model cites by."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, db_column="id")
     agent_run = models.ForeignKey(
         AgentRun, on_delete=models.CASCADE, db_column="agent_run_id", related_name="evidence"
     )
+    # The call that FIRST surfaced this item; later calls reuse its number.
     tool_call = models.ForeignKey(
         ToolCall, on_delete=models.SET_NULL, null=True, db_column="tool_call_id"
     )
@@ -260,6 +206,8 @@ class Evidence(models.Model):
 
     class Meta:
         db_table = "evidence"
+        # Two constraints, two jobs: (run, seq) is the citation number, and
+        # (run, source, external_id) stops one document getting two numbers.
         constraints = [
             models.UniqueConstraint(fields=["agent_run", "seq"], name="evidence_run_seq_key"),
             models.UniqueConstraint(
@@ -269,18 +217,13 @@ class Evidence(models.Model):
 
 
 class Citation(models.Model):
-    """One row per inline [n] marker in the stored answer.
-
-    claim_text is the sentence the marker backs, so a reader can see WHAT the
-    source was cited for rather than only that it was cited somewhere.
-    """
-
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, db_column="id")
     agent_run = models.ForeignKey(
         AgentRun, on_delete=models.CASCADE, db_column="agent_run_id", related_name="citations"
     )
     evidence = models.ForeignKey(Evidence, on_delete=models.CASCADE, db_column="evidence_id")
     marker = models.TextField()
+    # The sentence the marker backs, so a reader sees what was cited for what.
     claim_text = models.TextField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -291,19 +234,9 @@ class Citation(models.Model):
         ]
 
 
-# --------------------------------------------------------------------- rag --
-
-
 class Document(models.Model):
-    """The indexed half of retrieval.
-
-    Live tools answer "what is the status now"; this answers "what was written
-    about it".
-
-    content_hash is the whole idempotence story. Re-indexing is meant to be run
-    often and to cost nothing when nothing changed, so an unchanged hash skips
-    chunking and — the part that actually costs money — embedding.
-    """
+    """Indexed retrieval: live tools answer what the status is now, this answers
+    what was written about it."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, db_column="id")
     source = models.TextField()
@@ -312,6 +245,7 @@ class Document(models.Model):
     url = models.TextField(default="")
     content = models.TextField()
     metadata = models.JSONField(default=dict)
+    # An unchanged hash skips chunking and — the part that costs money — embedding.
     content_hash = models.TextField()
     source_timestamp = models.DateTimeField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -344,15 +278,8 @@ class DocumentChunk(models.Model):
                 fields=["document", "chunk_index"], name="document_chunks_doc_index_key"
             )
         ]
-        # HNSW rather than ivfflat. ivfflat builds its list structure from the
-        # rows present when the index is created, and this one is created on an
-        # empty table by a migration — so it would need a rebuild after the
-        # first index run to be worth anything. HNSW is incremental and needs no
-        # training pass.
-        #
-        # vector_cosine_ops must match the query operator (<=>). An index built
-        # for a different distance is silently ignored by the planner, which
-        # presents as "pgvector is slow" rather than as a mistake.
+        # HNSW, not ivfflat: ivfflat builds its lists from rows present at
+        # creation, and this index is created empty. Opclass must match `<=>`.
         indexes = [
             HnswIndex(
                 name="document_chunks_embedding_idx",
@@ -364,19 +291,11 @@ class DocumentChunk(models.Model):
         ]
 
 
-# ------------------------------------------------------ keys and connections --
-
-
 class UserLLMKey(models.Model):
-    """Bring-your-own-key: one LLM key per user, ciphertext only.
-
-    'gemini' is admitted by the constraint so adding the provider later is an
-    implementation rather than a migration; the API rejects it until one lands.
-    """
-
     user = models.OneToOneField(
         User, primary_key=True, on_delete=models.CASCADE, db_column="user_id"
     )
+    # 'gemini' is admitted so adding it later is an implementation, not a migration.
     provider = models.TextField()
     key_ciphertext = models.BinaryField()
     key_last4 = models.TextField()
@@ -394,16 +313,7 @@ class UserLLMKey(models.Model):
 
 
 class UserConnection(models.Model):
-    """One user's credential for one source, ciphertext only.
-
-    `identity` holds display facts — site URL, account name, mailbox address —
-    and never secrets: it is what the connections page may show back.
-
-    status='error' means the stored credential stopped working. The row is kept
-    so the UI can say "reconnect" and the user's runs stay in user mode; an
-    errored source is dropped from the run's tool registry, never silently
-    replaced by demo data.
-    """
+    """One user's credential for one source. `identity` holds display facts only."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, db_column="id")
     user = models.ForeignKey(
@@ -412,11 +322,12 @@ class UserConnection(models.Model):
     source = models.TextField()
     credentials_ciphertext = models.BinaryField()
     identity = models.JSONField(default=dict)
+    # 'error' keeps the row so the UI can say reconnect; an errored source is
+    # dropped from the run's registry, never replaced by demo data.
     status = models.TextField(default="active")
     last_error = models.TextField(null=True)
-    # Writes are off until a user turns them on for a specific source, and the
-    # default is what makes that meaningful: an existing read connection cannot
-    # start proposing writes because a later migration ran.
+    # Off by default, so an existing read connection cannot start proposing
+    # writes because a later migration ran.
     writes_enabled = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -438,59 +349,32 @@ class UserConnection(models.Model):
         ]
 
 
-# ----------------------------------------------------------------- actions --
-
-
 class AgentAction(models.Model):
-    """Every write is a row here before it is an effect anywhere else.
-
-    The agent proposes, a human decides, a job executes — and this table is the
-    only thing connecting those three. It is also the audit trail, which is why
-    the proposal and the decision are separate columns rather than one payload
-    being overwritten: comparing them is how anyone later answers "did a human
-    change this before it went out?", and an overwrite would destroy exactly
-    that answer.
-
-    status is a one-way lifecycle:
-        pending -> approved -> executing -> executed | failed
-        pending -> rejected | expired
-    Every transition is a conditional UPDATE guarded on the expected current
-    status, so two concurrent approvals cannot both win — the second matches no
-    row. That compare-and-set is the whole idempotency story, and it matters
-    because a retried execution must not send a second email.
-    """
+    """Every write is a row here before it is an effect anywhere else: the agent
+    proposes, a human decides, a job executes."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, db_column="id")
     agent_run = models.ForeignKey(
         AgentRun, on_delete=models.CASCADE, db_column="agent_run_id", related_name="actions"
     )
-    # Denormalized from the run's conversation on purpose. Ownership lives on
-    # conversations.user_id, but this row outlives the question that produced it
-    # as an audit record, and every ownership check on it would otherwise be a
-    # two-join reach through agent_runs. It is also the column that makes "who
-    # could have sent this?" answerable directly.
+    # Denormalized from the run's conversation: this row outlives the question
+    # as an audit record, and answers "who could have sent this?" directly.
     user = models.ForeignKey(
         User, on_delete=models.CASCADE, db_column="user_id", related_name="actions"
     )
     source = models.TextField()
-    # The specific capability, e.g. 'gmail.send'. Deliberately NOT constrained:
-    # the set grows with every write tool, and the executor registry is what
-    # actually decides whether an action name can be performed. An unknown name
-    # there is a failed action, not a corrupted row.
+    # Unconstrained on purpose: the executor registry decides what can run, and
+    # an unknown name there is a failed action rather than a corrupted row.
     action = models.TextField()
-    # Exactly what the agent asked for, verbatim. The approval UI renders this
-    # field by field rather than summarizing it: approving a summary of an email
-    # is not approving the email.
+    # Kept separate from final_payload so "did a human change this?" stays
+    # answerable; overwriting one would destroy exactly that answer.
     proposed_payload = models.JSONField()
-    # What the human approved. Null until then, and may differ from the
-    # proposal — editing before approving is a first-class outcome, and this
-    # column is what executes.
     final_payload = models.JSONField(null=True)
+    # One-way lifecycle, advanced only by conditional UPDATEs so two concurrent
+    # approvals cannot both win and a retry cannot send a second email.
     status = models.TextField(default="pending")
-    # Derived, not random: a hash over the run, the action and the canonical
-    # payload. If the agent-run job is retried after a crash mid-loop, the
-    # re-proposal hashes to the same key and the insert collides instead of
-    # queueing a second identical email for approval.
+    # Hash over (run, action, canonical payload): a retried run re-proposing the
+    # same write collides here instead of queueing a duplicate for approval.
     idempotency_key = models.TextField(unique=True)
     reject_reason = models.TextField(null=True)
     result = models.JSONField(null=True)
@@ -509,12 +393,10 @@ class AgentAction(models.Model):
     class Meta:
         db_table = "agent_actions"
         indexes = [
-            # The run's pending set, read on every resume decision.
             models.Index(fields=["agent_run", "status"], name="agent_actions_run_status_idx"),
-            # Serves the audit list (newest first) and the hourly write limit.
             models.Index(fields=["user", "-proposed_at"], name="agent_actions_user_time_idx"),
-            # The expiry sweep. Partial, because pending is a transient state and
-            # the terminal rows it excludes are the vast majority over time.
+            # Partial: pending is transient and the terminal rows it excludes
+            # become the bulk of the table over time.
             models.Index(
                 fields=["proposed_at"],
                 condition=models.Q(status="pending"),
@@ -543,18 +425,9 @@ class AgentAction(models.Model):
         ]
 
 
-# ------------------------------------------------------------------- evals --
-
-
 class EvalRun(models.Model):
-    """One row per evaluation-suite invocation, so answer-quality regressions
-    are visible across runs.
-
-    Per-case detail lives in the JSONL results files, not here — this table is
-    for trend lines, not forensics. started_at is written explicitly by the
-    runner so the results filename, this row and the printed report all carry
-    one timestamp.
-    """
+    """One row per evaluation run, for trend lines. Per-case detail lives in the
+    JSONL results files."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, db_column="id")
     git_sha = models.TextField()

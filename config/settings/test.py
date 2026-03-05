@@ -18,10 +18,8 @@ from config.settings.dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env")
 
 os.environ.setdefault("DJANGO_SECRET_KEY", "test-only-not-a-real-secret")
-# The suite must never be able to reach the development database. Pointing
-# DATABASE_URL at TEST_DATABASE_URL is what guarantees that, and the empty
-# fallback makes a missing TEST_DATABASE_URL fail loudly in the config loader
-# rather than silently inheriting the dev database from .env.
+# Never the dev database. The empty fallback makes a missing
+# TEST_DATABASE_URL fail loudly instead of silently inheriting it.
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "")
 # 32 zero bytes, base64 — a real length so the validator is exercised, an
 # obviously fake value so it can never be mistaken for a live key.

@@ -18,20 +18,14 @@ from collections.abc import Callable
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 
-# Paths that never receive the CORS grant even from the allowed origin.
-#
-# /api/admin/index is exempt because the frontend has no admin UI: a passing
-# preflight there would only ever authorize whatever happens to be served on the
-# allowed origin — any dev server on port 3000 — to queue paid indexing crawls.
-# curl and `make index` are unaffected; CORS binds browsers, not clients.
+# Never granted, even from the allowed origin: there is no admin UI, so a
+# passing preflight would only let any dev server queue paid crawls.
 EXEMPT_PATHS = frozenset({"/api/admin/index"})
 
 ALLOW_METHODS = "GET, POST, PUT, DELETE, OPTIONS"
 
-# Last-Event-ID is not a CORS-safelisted request header, and EventSource sends
-# it on reconnect — only the *first* connect skips the preflight. Without it
-# here, a dropped SSE connection mid-run could never resume cross-origin: the
-# reconnect's preflight would fail and EventSource gives up for good.
+# Not CORS-safelisted, and EventSource sends it on reconnect — without it a
+# dropped stream can never resume cross-origin.
 ALLOW_HEADERS = "Content-Type, Last-Event-ID"
 
 # Ten minutes: long enough that the preflight is not paid on every POST, short
@@ -50,15 +44,12 @@ class CorsMiddleware:
         allowed = settings.FRONTEND_ORIGIN
         path = request.path
 
-        # The empty check keeps FRONTEND_ORIGIN="" meaning "no CORS at all":
-        # without it, a request with no Origin header would match "" == "" and
-        # pick up empty-valued allow headers.
+        # Empty FRONTEND_ORIGIN must mean "no CORS", not "match a missing Origin".
         granted = bool(allowed) and origin == allowed and path not in EXEMPT_PATHS
 
         if request.method == "OPTIONS":
-            # Preflights end here for every origin. Answering 204 *without* the
-            # allow headers is the standard way to refuse one: the browser fails
-            # the actual request and the view never runs.
+            # 204 without allow headers is how a preflight is refused: the browser
+            # fails the real request and the view never runs.
             response: HttpResponse = HttpResponse(status=204)
         else:
             response = self.get_response(request)
@@ -70,9 +61,8 @@ class CorsMiddleware:
         if granted:
             response.headers["Access-Control-Allow-Origin"] = allowed
             response.headers["Access-Control-Allow-Methods"] = ALLOW_METHODS
-            # Sessions are cookies, and a browser neither sends them
-            # cross-origin nor delivers the response without this grant. Safe
-            # only because the origin above is a single exact match.
+            # Safe only because the origin above is a single exact match — credentials
+            # plus a reflected origin would hand every site the user's session.
             response.headers["Access-Control-Allow-Credentials"] = "true"
             response.headers["Access-Control-Allow-Headers"] = ALLOW_HEADERS
             response.headers["Access-Control-Max-Age"] = MAX_AGE

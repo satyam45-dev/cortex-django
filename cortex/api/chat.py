@@ -34,14 +34,12 @@ logger = logging.getLogger(__name__)
 # Caps the conversation title derived from the first message.
 MAX_TITLE_CHARS = 80
 
-# Caps the request body. Without it a single large POST is read entirely into
-# memory before validation can reject it. `DATA_UPLOAD_MAX_MEMORY_SIZE` is set
-# to the same number so Django's own guard and this one agree.
+# Caps the body before validation can reject it; DATA_UPLOAD_MAX_MEMORY_SIZE
+# matches so Django's guard and this one agree.
 MAX_REQUEST_BYTES = 64 * 1024
 
-# Caps a single user message. This is not a one-off cost: the stored message is
-# replayed to the model on every later turn of the conversation, and on every
-# iteration of the agent loop, so an oversized one is charged again and again.
+# Not a one-off cost: the stored message is replayed on every later turn and
+# every loop iteration.
 MAX_MESSAGE_CHARS = 8000
 
 # The zero UUID, rejected explicitly — see the comment in `_conversation_id`.
@@ -74,10 +72,8 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
         if conversation_id is None:
             conversation = Conversation.objects.create(user=user, title=_title(message))
         else:
-            # Ownership is a predicate in the queryset, never a check in Python.
-            # The id comes straight from the caller, and a lookup that finds the
-            # row first and compares the owner afterwards is one forgotten
-            # comparison away from an IDOR.
+            # Ownership belongs in the queryset: fetch-then-compare is one forgotten
+            # line away from an IDOR.
             try:
                 conversation = Conversation.objects.get(id=conversation_id, user=user)
             except Conversation.DoesNotExist as exc:
@@ -92,11 +88,8 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
         )
         run_id = run.id
 
-        # Deferred to commit: Celery cannot enqueue inside this transaction, so
-        # the next best thing is to make sure nothing is queued that references
-        # a row which was rolled back. The opposite window — committed rows with
-        # no queued job — stays open, and the pending-run reaper is what closes
-        # it.
+        # Deferred so nothing is queued against a rolled-back row. The reverse
+        # window — committed row, no job — is what the sweep closes.
         transaction.on_commit(lambda: enqueuer.enqueue_agent_run(run_id))
 
     logger.info(
