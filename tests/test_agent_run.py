@@ -1,9 +1,7 @@
 """The agent run task and the pending-run reaper.
 
-The loop is driven with a scripted provider and no broker at all — which is the
-whole reason the orchestrator lives apart from the Celery task. The one test
-that goes through the task itself is there to prove the wiring, not the
-behaviour.
+Driven with a scripted provider, an empty registry and no broker at all — the
+loop's own behaviour is asserted elsewhere; these prove the wiring.
 """
 
 from __future__ import annotations
@@ -19,6 +17,7 @@ from cortex.agent import run_agent
 from cortex.llm import FakeProvider, ProviderStep
 from cortex.models import AgentRun, Conversation, LLMCall, Message, User
 from cortex.tasks.runs import REAPED_ERROR, agent_run, reap_pending_runs
+from cortex.tools import Registry
 
 pytestmark = pytest.mark.django_db
 
@@ -31,18 +30,23 @@ def conversation_with_question(owner: User, question: str = "why is ATLAS-145 op
     )
 
 
+def answer_twice(text: str, **first: int) -> FakeProvider:
+    """The first text response is always sent back through the completeness
+    check before it is accepted, so every answered run scripts two turns."""
+    return FakeProvider(
+        ProviderStep(kind="plain", text=text, **first),
+        ProviderStep(kind="plain", text=text),
+    )
+
+
 # ------------------------------------------------------------- happy path --
 
 
 def test_a_run_records_the_answer_the_call_and_the_totals(user: User) -> None:
     run = conversation_with_question(user)
-    provider = FakeProvider(
-        ProviderStep(
-            kind="plain", text="It is blocked on the vendor.", input_tokens=21, output_tokens=9
-        )
-    )
+    provider = answer_twice("It is blocked on the vendor.", input_tokens=21, output_tokens=9)
 
-    run_agent(run.id, provider)
+    run_agent(run.id, provider, Registry())
 
     run.refresh_from_db()
     assert run.status == "completed"
@@ -59,11 +63,9 @@ def test_a_run_records_the_answer_the_call_and_the_totals(user: User) -> None:
     # [n] markers through the run's trace once the live stream is long gone.
     assert answer.agent_run_id == run.id
 
-    call = LLMCall.objects.get()
-    assert call.purpose == "agent_loop"
-    assert call.model == "gpt-4o"
-    assert call.input_tokens == 21
-    assert call.output_tokens == 9
+    purposes = list(LLMCall.objects.filter(agent_run=run).values_list("purpose", flat=True))
+    assert purposes == ["agent_loop", "completeness_check"]
+    assert LLMCall.objects.filter(agent_run=run).first().model == "gpt-4o"
 
     assert provider.remaining == 0
 
@@ -75,7 +77,7 @@ def test_the_conversation_is_touched_so_it_sorts_to_the_top(user: User) -> None:
     run = conversation_with_question(user)
     before = Conversation.objects.get(id=run.conversation_id).updated_at
 
-    run_agent(run.id, FakeProvider(ProviderStep(text="answer")))
+    run_agent(run.id, answer_twice("answer"), Registry())
 
     after = Conversation.objects.get(id=run.conversation_id).updated_at
     assert after > before
@@ -85,9 +87,9 @@ def test_the_model_is_sent_the_question_and_the_system_prompt(user: User) -> Non
     """The user's question is already the last row: the chat handler inserted it
     in the same transaction that queued this run."""
     run = conversation_with_question(user, "what changed last week?")
-    provider = FakeProvider(ProviderStep(text="answer"))
+    provider = answer_twice("answer")
 
-    run_agent(run.id, provider)
+    run_agent(run.id, provider, Registry())
 
     call = provider.calls[0]
     assert call.model == "gpt-4o"
@@ -97,15 +99,15 @@ def test_the_model_is_sent_the_question_and_the_system_prompt(user: User) -> Non
 
 def test_a_later_turn_replays_the_whole_conversation(user: User) -> None:
     run = conversation_with_question(user, "first question")
-    run_agent(run.id, FakeProvider(ProviderStep(text="first answer")))
+    run_agent(run.id, answer_twice("first answer"), Registry())
 
     second = AgentRun.objects.create(
         conversation_id=run.conversation_id, query="follow up", status="pending", model="gpt-4o"
     )
     Message.objects.create(conversation_id=run.conversation_id, role="user", content="follow up")
-    provider = FakeProvider(ProviderStep(text="second answer"))
+    provider = answer_twice("second answer")
 
-    run_agent(second.id, provider)
+    run_agent(second.id, provider, Registry())
 
     assert [(m.role, m.content) for m in provider.calls[0].messages] == [
         ("user", "first question"),
@@ -133,7 +135,7 @@ def test_a_provider_failure_is_recorded_and_does_not_raise(user: User) -> None:
     )
     provider = FakeProvider(ProviderStep(error=status_error))
 
-    run_agent(run.id, provider)
+    run_agent(run.id, provider, Registry())
 
     run.refresh_from_db()
     assert run.status == "failed"
@@ -156,16 +158,16 @@ def test_a_completed_run_is_not_started_a_second_time(user: User) -> None:
     """The claim is a conditional UPDATE, so a retried task or a duplicate
     enqueue matches zero rows and returns rather than answering twice."""
     run = conversation_with_question(user)
-    run_agent(run.id, FakeProvider(ProviderStep(text="the answer")))
+    run_agent(run.id, answer_twice("the answer"), Registry())
 
     # An empty script: any provider call at all here is a failure.
-    run_agent(run.id, FakeProvider())
+    run_agent(run.id, FakeProvider(), Registry())
 
     run.refresh_from_db()
     assert run.status == "completed"
     assert run.answer == "the answer"
     assert Message.objects.filter(role="assistant").count() == 1
-    assert LLMCall.objects.count() == 1
+    assert LLMCall.objects.count() == 2
 
 
 def test_a_run_left_running_by_a_killed_worker_can_be_reclaimed(user: User) -> None:
@@ -175,14 +177,14 @@ def test_a_run_left_running_by_a_killed_worker_can_be_reclaimed(user: User) -> N
     run = conversation_with_question(user)
     AgentRun.objects.filter(id=run.id).update(status="running")
 
-    run_agent(run.id, FakeProvider(ProviderStep(text="answer")))
+    run_agent(run.id, answer_twice("answer"), Registry())
 
     run.refresh_from_db()
     assert run.status == "completed"
 
 
 def test_a_missing_run_is_a_no_op(db: None) -> None:
-    run_agent(uuid.uuid4(), FakeProvider())
+    run_agent(uuid.uuid4(), FakeProvider(), Registry())
 
 
 # ------------------------------------------------------------------- task --
@@ -194,8 +196,11 @@ def test_the_celery_task_drives_the_orchestrator(
     """The task is thin on purpose. This asserts the wiring — the id is parsed
     and handed on — and nothing about the loop."""
     run = conversation_with_question(user)
-    provider = FakeProvider(ProviderStep(text="answer from the task"))
+    provider = answer_twice("answer from the task")
     monkeypatch.setattr("cortex.agent.orchestrator.build_provider", lambda: provider)
+    # The demo registry reads live credentials out of the environment; the task
+    # test is about the id reaching the loop, not about the tools.
+    monkeypatch.setattr("cortex.agent.orchestrator._demo_registry", Registry)
 
     agent_run.apply(args=[str(run.id)]).get()
 
