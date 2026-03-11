@@ -255,8 +255,37 @@ NOTION_TOKEN = env("NOTION_TOKEN")
 NOTION_PARENT_PAGE_ID = env("NOTION_PARENT_PAGE_ID")
 GMAIL_CREDENTIALS_JSON = env("GMAIL_CREDENTIALS_JSON")
 GMAIL_TOKEN_PATH = env("GMAIL_TOKEN_PATH")
+# The cached token as raw JSON, for a host with no persistent filesystem.
+GMAIL_TOKEN_JSON = env("GMAIL_TOKEN_JSON")
 GMAIL_QUERY_SCOPE = env("GMAIL_QUERY_SCOPE")
 GMAIL_SEND_ALLOWED_DOMAINS = env_list("GMAIL_SEND_ALLOWED_DOMAINS")
+
+# Which demo sources are actually configured. A pin is demanded per source: one
+# for a source that is not configured protects nothing.
+DEMO_JIRA = bool(JIRA_BASE_URL and JIRA_EMAIL and JIRA_API_TOKEN)
+DEMO_NOTION = bool(NOTION_TOKEN)
+DEMO_GMAIL = bool(GMAIL_TOKEN_JSON or (GMAIL_TOKEN_PATH and Path(GMAIL_TOKEN_PATH).exists()))
+
+# Half a Jira credential authenticates nothing, and the failure would surface as
+# a 401 on the first tool call rather than at boot.
+_JIRA_FIELDS = {
+    "JIRA_BASE_URL": JIRA_BASE_URL,
+    "JIRA_EMAIL": JIRA_EMAIL,
+    "JIRA_API_TOKEN": JIRA_API_TOKEN,
+}
+if any(_JIRA_FIELDS.values()) and not all(_JIRA_FIELDS.values()):
+    _absent = ", ".join(name for name, value in _JIRA_FIELDS.items() if not value)
+    _errors.append(f"demo Jira is partly configured: {_absent} must be set too")
+
+# The demo Gmail account is a real mailbox and the demo Jira site has real
+# projects, so an empty pin is a safety hole rather than a wider default.
+if DEMO_GMAIL and not GMAIL_QUERY_SCOPE:
+    _errors.append(
+        "GMAIL_QUERY_SCOPE is required with demo Gmail: it pins every demo "
+        "search to one slice of a real mailbox"
+    )
+if DEMO_JIRA and not JIRA_PROJECTS:
+    _errors.append("JIRA_PROJECTS is required with demo Jira: it pins the agent to those projects")
 
 # ---------------------------------------------------------------- crypto ----
 

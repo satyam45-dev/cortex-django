@@ -191,3 +191,64 @@ def test_production_settings_require_a_secure_session_cookie() -> None:
             importlib.import_module("config.settings.prod")
     finally:
         sys.modules.pop("config.settings.prod", None)
+
+
+# ------------------------------------------------------- demo source pins --
+
+
+def test_a_partly_configured_jira_is_refused() -> None:
+    """Half a credential authenticates nothing, and the failure would otherwise
+    surface as a 401 on the first tool call rather than at boot."""
+    module = load_base({**VALID_ENV, "JIRA_BASE_URL": "https://demo.atlassian.net"})
+
+    with pytest.raises(ImproperlyConfigured) as caught:
+        module.raise_for_errors()
+    assert "JIRA_EMAIL, JIRA_API_TOKEN must be set too" in str(caught.value)
+
+
+def test_demo_jira_without_project_pins_is_refused() -> None:
+    module = load_base(
+        {
+            **VALID_ENV,
+            "JIRA_BASE_URL": "https://demo.atlassian.net",
+            "JIRA_EMAIL": "demo@example.test",
+            "JIRA_API_TOKEN": "token",
+        }
+    )
+
+    assert module.DEMO_JIRA is True
+    with pytest.raises(ImproperlyConfigured, match="JIRA_PROJECTS is required with demo Jira"):
+        module.raise_for_errors()
+
+
+def test_demo_gmail_without_a_query_scope_is_refused() -> None:
+    """The demo mailbox is a real person's, so an empty pin is a safety hole
+    rather than a wider default."""
+    module = load_base({**VALID_ENV, "GMAIL_TOKEN_JSON": '{"refresh_token": "r"}'})
+
+    assert module.DEMO_GMAIL is True
+    with pytest.raises(ImproperlyConfigured, match="GMAIL_QUERY_SCOPE is required"):
+        module.raise_for_errors()
+
+
+def test_demo_gmail_with_a_query_scope_loads() -> None:
+    module = load_base(
+        {
+            **VALID_ENV,
+            "GMAIL_TOKEN_JSON": '{"refresh_token": "r"}',
+            "GMAIL_QUERY_SCOPE": "label:vantage-labs",
+        }
+    )
+
+    module.raise_for_errors()
+    assert module.GMAIL_QUERY_SCOPE == "label:vantage-labs"
+
+
+def test_a_deployment_with_no_demo_sources_needs_no_pins() -> None:
+    """A pin for a source that is not configured protects nothing, and
+    demanding it would make a demo-less deployment carry settings that do not
+    apply to it."""
+    module = load_base(VALID_ENV)
+
+    module.raise_for_errors()
+    assert (module.DEMO_JIRA, module.DEMO_NOTION, module.DEMO_GMAIL) == (False, False, False)
