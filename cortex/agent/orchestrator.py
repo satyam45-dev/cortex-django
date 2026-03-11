@@ -19,6 +19,7 @@ import logging
 import re
 import time
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, field
@@ -231,6 +232,7 @@ class Orchestrator:
         max_iterations: int = 0,
         tool_timeout: float = 0.0,
         max_tool_content_chars: int = 0,
+        llm_timeout: float = 0.0,
         now: Any = None,
     ) -> None:
         self._provider = provider
@@ -241,6 +243,7 @@ class Orchestrator:
         self._max_iterations = max_iterations or int(settings.MAX_ITERATIONS)
         self._tool_timeout = tool_timeout or DEFAULT_TOOL_TIMEOUT
         self._max_tool_content_chars = max_tool_content_chars or DEFAULT_MAX_TOOL_CONTENT_CHARS
+        self._llm_timeout = llm_timeout or LLM_TIMEOUT
         self._now = now or timezone.now
         self._elapsed_from = time.monotonic()
 
@@ -454,9 +457,12 @@ class Orchestrator:
         start = time.monotonic()
         try:
             if definitions:
-                response = state.provider.generate_with_tools(request, definitions)
+                response = _bounded(
+                    lambda: state.provider.generate_with_tools(request, definitions),
+                    self._llm_timeout,
+                )
             else:
-                response = state.provider.generate(request)
+                response = _bounded(lambda: state.provider.generate(request), self._llm_timeout)
         except Exception as exc:
             raise ProviderError(f"{purpose} generation failed") from exc
         latency_ms = int((time.monotonic() - start) * 1000)
@@ -478,7 +484,7 @@ class Orchestrator:
         )
         start = time.monotonic()
         try:
-            response = state.provider.generate(request)
+            response = _bounded(lambda: state.provider.generate(request), self._llm_timeout)
         except Exception as exc:
             raise ProviderError("summarize tool output failed") from exc
         latency_ms = int((time.monotonic() - start) * 1000)
@@ -671,22 +677,12 @@ class Orchestrator:
         raise last if last else RuntimeError("agent: tool produced neither a result nor an error")
 
     def _execute_once(self, tool: Any, args: str) -> Any:
-        """Run one attempt on its own thread so the wait is bounded.
-
-        Python has no cancellation, so an abandoned attempt keeps running; the
-        transport's own timeout is what eventually stops it.
-        """
-        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cortex-tool")
         try:
-            future = executor.submit(tool.execute, args)
-            try:
-                return future.result(timeout=self._tool_timeout)
-            except FutureTimeoutError as exc:
-                raise ToolTimeoutError(
-                    f"{tool.name} did not respond within {self._tool_timeout:.0f}s"
-                ) from exc
-        finally:
-            executor.shutdown(wait=False, cancel_futures=True)
+            return _bounded(lambda: tool.execute(args), self._tool_timeout)
+        except TimeoutError as exc:
+            raise ToolTimeoutError(
+                f"{tool.name} did not respond within {self._tool_timeout:.0f}s"
+            ) from exc
 
     def _fit_to_context(
         self, state: RunState, iteration: int, result: Any
@@ -807,6 +803,21 @@ class Orchestrator:
 
     def _elapsed_ms(self) -> int:
         return int((time.monotonic() - self._elapsed_from) * 1000)
+
+
+def _bounded[T](work: Callable[[], T], timeout: float) -> T:
+    """Run `work` on its own thread so the wait is bounded, raising TimeoutError.
+
+    Python has no cancellation, so an abandoned call keeps running; the client's
+    own request timeout is what eventually stops it.
+    """
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cortex-agent")
+    try:
+        return executor.submit(work).result(timeout=timeout)
+    except FutureTimeoutError as exc:
+        raise TimeoutError(f"did not complete within {timeout:.0f}s") from exc
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
 
 
 def _bound_persist() -> None:

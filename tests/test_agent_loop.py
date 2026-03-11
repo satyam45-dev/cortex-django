@@ -776,3 +776,21 @@ def test_a_completed_run_is_not_started_a_second_time(user: User) -> None:
     run.refresh_from_db()
     assert run.status == "completed"
     assert Message.objects.filter(role="assistant").count() == 1
+
+
+def test_a_hung_generation_fails_the_run_rather_than_pinning_the_worker(user: User) -> None:
+    """The provider has its own transport timeout; this is the loop's ceiling on
+    a model that accepts the request and then says nothing."""
+    import time as clock
+
+    def hang(call: RecordedCall) -> None:
+        clock.sleep(0.3)
+
+    provider = FakeProvider(ProviderStep(kind="tools", text="eventually", assert_call=hang))
+    run = a_run(user)
+
+    drive(run, provider, StubTool(), llm_timeout=0.05)
+
+    run.refresh_from_db()
+    assert run.status == "failed"
+    assert run.error == "llm request timed out"
