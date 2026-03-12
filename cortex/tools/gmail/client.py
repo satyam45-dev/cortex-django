@@ -164,6 +164,15 @@ class GmailClient:
         )
 
     @property
+    def transport(self) -> Client:
+        """The shared transport, for the operator-run seeder.
+
+        This client is read-only by design, so a writer drives the transport
+        directly rather than gaining a mutating method a model could reach.
+        """
+        return self._http
+
+    @property
     def query_scope(self) -> str:
         """The scope ANDed into every search, empty for an unscoped client. A
         caller that must be one or the other can assert which it built."""

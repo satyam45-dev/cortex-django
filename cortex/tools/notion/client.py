@@ -230,6 +230,15 @@ class NotionClient:
             parse_error=parse_api_error,
         )
 
+    @property
+    def transport(self) -> Transport:
+        """The shared transport, for the operator-run seeder.
+
+        This client is read-only by design, so a writer drives the transport
+        directly rather than gaining a mutating method a model could reach.
+        """
+        return self._http
+
     def get_page(self, page_id: str) -> Page:
         raw = self._http.get(f"/v1/pages/{quote(page_id, safe='')}")
         page = Page.from_json(raw if isinstance(raw, Mapping) else {})

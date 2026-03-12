@@ -150,6 +150,15 @@ class JiraClient:
             parse_error=parse_error,
         )
 
+    @property
+    def transport(self) -> Client:
+        """The shared transport, for the operator-run seeder.
+
+        This client is read-only by design, so a writer drives the transport
+        directly rather than gaining a mutating method a model could reach.
+        """
+        return self._http
+
     def browse_url(self, key: str) -> str:
         """The human-facing URL a citation clicks through to."""
         return f"{self.base_url}/browse/{quote(key, safe='')}"
