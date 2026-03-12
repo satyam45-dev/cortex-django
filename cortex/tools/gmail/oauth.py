@@ -322,9 +322,8 @@ class TokenSource:
             try:
                 save_token(self._token_path, self._token)
             except OSError as exc:
-                # Persisting is a cache optimization: the refresh succeeded and
-                # the token in memory is usable, so an unwritable file is logged
-                # rather than turned into an outage.
+                # The refresh succeeded and the token in memory is usable, so
+                # an unwritable cache is logged rather than made an outage.
                 logger.warning(
                     "refreshed gmail token could not be persisted",
                     extra={"token_path": str(self._token_path), "error": str(exc)},

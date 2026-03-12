@@ -120,9 +120,8 @@ def test_unparseable_duration_is_a_reported_failure() -> None:
 @pytest.mark.parametrize(
     "secret",
     [
-        # 31 bytes of base64 — one short, which is the length a hand-trimmed
-        # value lands on and the one that would otherwise fail later as an
-        # authentication-tag mismatch, reading like data corruption.
+        # 31 bytes: what a hand-trimmed value lands on, and what would fail
+        # later as an auth-tag mismatch reading like data corruption.
         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
         "not base64 at all!!",
     ],

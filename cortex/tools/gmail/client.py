@@ -217,9 +217,8 @@ class GmailClient:
             try:
                 messages.append(self.get_message(message_id, "metadata"))
             except (GmailAPIError, TransportError):
-                # A message deleted between the two calls 404s, and a 404 is
-                # permanent — failing here would lose nine good results to one
-                # stale id and report the whole source as unavailable.
+                # A stale id 404s permanently; failing here would lose nine
+                # good results to it and report the source as unavailable.
                 logger.warning(
                     "gmail message could not be retrieved", extra={"gmail_id": message_id}
                 )

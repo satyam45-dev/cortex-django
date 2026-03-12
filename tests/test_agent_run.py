@@ -233,9 +233,8 @@ def test_the_reaper_fails_only_stale_pending_runs(user: User) -> None:
     assert reaped == 1
     stale.refresh_from_db()
     assert stale.status == "failed"
-    # Deliberately user-facing and actionable: the failure this contains is a
-    # question that would otherwise hang forever, and a visible error beats a
-    # spinner.
+    # User-facing and actionable: this question would otherwise hang forever,
+    # and a visible error beats a spinner.
     assert stale.error == REAPED_ERROR
     assert stale.finished_at is not None
 

@@ -359,9 +359,8 @@ class Orchestrator:
         try:
             self._complete(state, cited, forced)
         except Exception:
-            # The answer exists but could not be stored. Drive the run terminal
-            # anyway: a row left `running` with no finished_at looks in-flight
-            # forever.
+            # Drive the run terminal anyway: a row left `running` with no
+            # finish time looks in-flight forever.
             logger.exception("agent: failed to persist answer", extra={"run_id": str(state.run_id)})
             self._fail(state, "failed to persist answer")
 
@@ -385,9 +384,8 @@ class Orchestrator:
             if not response.tool_calls:
                 if response.text.strip():
                     if not state.checked:
-                        # Both turns are queued as injections rather than
-                        # appended here — the draft included — or a replay would
-                        # be missing the very answer the check was reviewing.
+                        # Queued as injections, the draft included, or a replay
+                        # loses the very answer the check was reviewing.
                         state.checked = True
                         pending = [
                             llm.Message(role="assistant", content=response.text),
@@ -395,9 +393,8 @@ class Orchestrator:
                         ]
                         continue
                     return response.text, False
-                # Neither an answer nor a tool call. Spend another iteration
-                # rather than labelling a transient hiccup as "hit the limit";
-                # the loop bound makes this safe from spinning.
+                # Spend another iteration rather than calling a transient
+                # hiccup "hit the limit". The cap makes this safe from spinning.
                 logger.warning(
                     "agent: model returned neither text nor tool calls",
                     extra={"run_id": str(state.run_id), "iteration": iteration},
@@ -427,10 +424,8 @@ class Orchestrator:
                         OUTAGE_MESSAGE.format(failures=state.consecutive_tool_failures)
                     )
 
-        # The cap was reached: ask for the best answer the evidence supports,
-        # with no tools attached so it cannot keep investigating. Anything still
-        # queued goes FIRST — the decisions are the state of the world, the
-        # instruction to answer comes after them.
+        # No tools attached, so it cannot keep investigating. Anything queued
+        # goes FIRST: it is the state of the world, the instruction follows it.
         closing = [*pending, llm.Message(role="user", content=FORCED_ANSWER_INSTRUCTION)]
         response = self._generate(state, state.iterations, PURPOSE_FINAL_ANSWER, [], *closing)
         if not response.text.strip():

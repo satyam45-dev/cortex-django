@@ -40,9 +40,8 @@ _NO_PROJECTS = (
     "return nothing, and that says nothing about whether the work exists."
 )
 
-# An empty search reads like an answer ("there are none") when far more often
-# the query assumed something that does not exist, so it says what zero results
-# does and does not prove, and names the ways out.
+# Zero results reads like "there are none" when far more often the query
+# assumed a value the project does not use, so the text says so and names a way out.
 _NO_MATCHES = (
     "No issues matched the JQL query: {jql}\n\n"
     "Note: this does not establish that no such issues exist. Two causes are far more "
@@ -359,9 +358,8 @@ class GetCommentsTool:
             evidence.append(
                 EvidenceItem(
                     source=SOURCE_JIRA,
-                    # Distinct per comment: evidence dedupes per run on (source,
-                    # external_id), so a bare key would leave only comment one
-                    # citable and a decision made in comment five unsourceable.
+                    # Distinct per comment: evidence dedupes on (source, id), so
+                    # a bare key leaves everything after comment one unsourceable.
                     external_id=f"{key}#comment-{field_text(comment, 'id')}",
                     title=f"{key} comment by {author}",
                     url=self._client.browse_url(key),
