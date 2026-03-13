@@ -139,12 +139,8 @@ def _database(url: str, name: str) -> dict[str, object]:
 SECRET_KEY = env("DJANGO_SECRET_KEY", required=True)
 DEBUG = False
 
-# Django's built-in equivalent of the Go `hostCheck` middleware
-# (internal/api/middleware.go). It exists to close DNS rebinding: a page on
-# attacker.com whose short-TTL record flips to 127.0.0.1 becomes same-origin
-# with this server and could otherwise read every conversation through
-# GET /api/runs/{id}. A browser always sends the name it dialled in Host and
-# cannot forge it, so comparing it is the cheap and correct defence.
+# Closes DNS rebinding: Host is the one name a browser sends and script
+# cannot forge, so an attacker.com record flipped to 127.0.0.1 still fails.
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", ["localhost", "127.0.0.1", "[::1]"])
 
 INSTALLED_APPS = [
@@ -153,13 +149,8 @@ INSTALLED_APPS = [
     "cortex",
 ]
 
-# CsrfViewMiddleware is deliberately absent. This API is
-# called cross-origin by a browser carrying a session cookie and has no CSRF
-# token; it inherits the Go version's two-part defence instead — CORS grants
-# exactly one origin, and every mutating endpoint requires an
-# application/json content type, which forces a preflight a disallowed origin
-# fails. Both halves are load-bearing; removing either one opens a real hole,
-# so do not "fix" this by adding the middleware back.
+# No CSRF token by design: one exact CORS origin plus a required JSON
+# content type (which forces a preflight) carry it. Do not add it back.
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -178,9 +169,7 @@ USE_TZ = True
 TIME_ZONE = "UTC"
 USE_I18N = False
 
-# Ninja parses the body before the view runs, so the handler's own 64 KiB check
-# needs this floor to be at least as large — otherwise Django rejects the
-# request first, with its own error shape instead of ours.
+# Must be >= the handler's own cap, or Django rejects first with its shape.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024
 
 # ----------------------------------------------------------------- database --
@@ -190,9 +179,8 @@ DATABASES = {"default": _database(env("DATABASE_URL", required=True), "DATABASE_
 # ------------------------------------------------------------------- queue --
 
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/0")
-# Results go to the database, not the broker: on a metered Redis free tier every
-# result write is a billable command, and nothing in this system polls for a
-# Celery result anyway — run state lives in agent_runs.
+# Results to the database: nothing polls them, and on a metered Redis
+# every result write is a billable command.
 CELERY_RESULT_BACKEND = None
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
@@ -200,15 +188,12 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_DEFAULT_QUEUE = "agent_runs"
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
-# Task modules are listed explicitly rather than autodiscovered. `autodiscover_tasks`
-# looks for a module named `tasks` inside each app, and `cortex.tasks` is a
-# package whose __init__ is deliberately Celery-free — so autodiscovery would
-# import the enqueue side and find no tasks at all.
+# Explicit, not autodiscovered: cortex.tasks.__init__ is deliberately
+# Celery-free, so autodiscovery would import it and find no tasks.
 CELERY_IMPORTS = ("cortex.tasks.runs",)
 
-# The reaper runs in-process with the worker (`celery -A config worker -B`)
-# rather than as its own service: Render charges per service, and a sweep that
-# runs once a minute does not justify one.
+# In-process with the worker (-B) rather than a second service: the host
+# charges per service and a once-a-minute sweep does not justify one.
 CELERY_BEAT_SCHEDULE = {
     "reap-pending-runs": {
         "task": "cortex.reap_pending_runs",
@@ -217,10 +202,8 @@ CELERY_BEAT_SCHEDULE = {
     }
 }
 
-# How long a run may sit `pending` before the reaper fails it. This exists only
-# because Celery cannot enqueue inside our database transaction: the broker is
-# a different system, so the enqueue is a second write and a process death
-# between the two leaves a run nothing will ever pick up.
+# How long a run may sit pending before the sweep fails it. Needed because
+# the enqueue is a second write: a crash between the two strands the run.
 PENDING_RUN_TIMEOUT = env_duration("PENDING_RUN_TIMEOUT", timedelta(minutes=5))
 
 # --------------------------------------------------------------------- llm --
@@ -249,10 +232,8 @@ DEV_USER_EMAIL = env("DEV_USER_EMAIL", default="dev@cortex.local")
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", False)
-# A Lax cookie is never sent on a cross-site request, so a frontend on
-# vercel.app calling an API on onrender.com would 401 every call — which reads
-# as "login is broken" rather than as a cookie policy. Browsers reject
-# SameSite=None without Secure, so the two move together.
+# Lax is never sent cross-site, so the session simply never arrives and
+# every call 401s. None requires Secure, so the two move together.
 SESSION_COOKIE_CROSS_SITE = env_bool("SESSION_COOKIE_CROSS_SITE", False)
 SESSION_COOKIE_SAMESITE = "None" if SESSION_COOKIE_CROSS_SITE else "Lax"
 SESSION_COOKIE_AGE = 30 * 24 * 60 * 60
@@ -274,8 +255,37 @@ NOTION_TOKEN = env("NOTION_TOKEN")
 NOTION_PARENT_PAGE_ID = env("NOTION_PARENT_PAGE_ID")
 GMAIL_CREDENTIALS_JSON = env("GMAIL_CREDENTIALS_JSON")
 GMAIL_TOKEN_PATH = env("GMAIL_TOKEN_PATH")
+# The cached token as raw JSON, for a host with no persistent filesystem.
+GMAIL_TOKEN_JSON = env("GMAIL_TOKEN_JSON")
 GMAIL_QUERY_SCOPE = env("GMAIL_QUERY_SCOPE")
 GMAIL_SEND_ALLOWED_DOMAINS = env_list("GMAIL_SEND_ALLOWED_DOMAINS")
+
+# Which demo sources are actually configured. A pin is demanded per source: one
+# for a source that is not configured protects nothing.
+DEMO_JIRA = bool(JIRA_BASE_URL and JIRA_EMAIL and JIRA_API_TOKEN)
+DEMO_NOTION = bool(NOTION_TOKEN)
+DEMO_GMAIL = bool(GMAIL_TOKEN_JSON or (GMAIL_TOKEN_PATH and Path(GMAIL_TOKEN_PATH).exists()))
+
+# Half a Jira credential authenticates nothing, and the failure would surface as
+# a 401 on the first tool call rather than at boot.
+_JIRA_FIELDS = {
+    "JIRA_BASE_URL": JIRA_BASE_URL,
+    "JIRA_EMAIL": JIRA_EMAIL,
+    "JIRA_API_TOKEN": JIRA_API_TOKEN,
+}
+if any(_JIRA_FIELDS.values()) and not all(_JIRA_FIELDS.values()):
+    _absent = ", ".join(name for name, value in _JIRA_FIELDS.items() if not value)
+    _errors.append(f"demo Jira is partly configured: {_absent} must be set too")
+
+# The demo Gmail account is a real mailbox and the demo Jira site has real
+# projects, so an empty pin is a safety hole rather than a wider default.
+if DEMO_GMAIL and not GMAIL_QUERY_SCOPE:
+    _errors.append(
+        "GMAIL_QUERY_SCOPE is required with demo Gmail: it pins every demo "
+        "search to one slice of a real mailbox"
+    )
+if DEMO_JIRA and not JIRA_PROJECTS:
+    _errors.append("JIRA_PROJECTS is required with demo Jira: it pins the agent to those projects")
 
 # ---------------------------------------------------------------- crypto ----
 

@@ -32,14 +32,12 @@ logger = logging.getLogger(__name__)
 # The public API endpoint, used when no base URL is configured.
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
 
-# The transport-level backstop for a single provider call. Deliberately looser
-# than any per-call budget the agent loop imposes: this exists to stop a hung
-# connection occupying a worker forever, not to bound a slow-but-working model.
+# Transport backstop, deliberately looser than any per-call budget: it stops
+# a hung connection holding a worker, not a slow model.
 REQUEST_TIMEOUT = 120.0
 
-# One retry, not the SDK's default of two. Every call here is paid, and the
-# agent loop already treats a provider failure as a terminal run rather than
-# something to grind on — see the orchestrator's failure path.
+# One retry, not the SDK's two: every call is paid and the loop treats a
+# provider failure as terminal anyway.
 MAX_RETRIES = 1
 
 
@@ -64,10 +62,8 @@ class OpenAIProvider:
         embedding_model: str = "",
         http_client: httpx2.Client | None = None,
     ) -> None:
-        # The base URL is always passed explicitly. Left to itself the SDK reads
-        # OPENAI_BASE_URL from the environment, and the Makefile exports every
-        # key in .env — so a present-but-empty OPENAI_BASE_URL would silently
-        # leave the client pointed at nothing.
+        # Always explicit: the SDK otherwise reads OPENAI_BASE_URL itself, and a
+        # present-but-empty value would point the client at nothing.
         self._default_model = default_model
         self._embedding_model = embedding_model
         self._client = OpenAI(
@@ -119,9 +115,7 @@ class OpenAIProvider:
         usage = completion.usage
         calls: list[ToolCall] = []
         for call in message.tool_calls or []:
-            # Custom (non-function) tool calls are not part of Cortex's tool
-            # protocol. Skipping one is better than surfacing a call the
-            # registry cannot execute.
+            # Skipping an unsupported call beats surfacing one the registry cannot run.
             if getattr(call, "type", "function") != "function":
                 continue
             function = getattr(call, "function", None)
@@ -181,10 +175,8 @@ class OpenAIProvider:
                 f"openai: embeddings: got {len(response.data)} vectors for {len(inputs)} inputs"
             )
 
-        # The API may return embeddings out of order; `index` says where each
-        # one belongs. Trusting arrival order would silently pair chunks with
-        # the wrong vectors, which reads later as "retrieval is bad" rather than
-        # as a bug.
+        # Embeddings can arrive out of order; `index` says where each belongs.
+        # Trusting arrival order pairs chunks with the wrong vectors.
         vectors: list[list[float]] = [[] for _ in inputs]
         for item in response.data:
             if item.index < 0 or item.index >= len(vectors):

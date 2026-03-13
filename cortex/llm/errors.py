@@ -34,9 +34,8 @@ def safe_error_message(exc: BaseException | None) -> str:
 
     logger.warning("llm call failed", exc_info=exc)
 
-    # Checked before the status branch: APITimeoutError is a connection error,
-    # not a status error, so the two cannot both match — but ordering it first
-    # keeps the intent readable.
+    # Ordered first for readability; a timeout is a connection error, not a
+    # status error, so the branches cannot both match.
     if isinstance(exc, openai.APITimeoutError | httpx.TimeoutException | TimeoutError):
         return "llm request timed out"
 
