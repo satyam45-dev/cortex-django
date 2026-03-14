@@ -32,10 +32,26 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from cortex import llm
+from cortex.agent.citations import (
+    CITATION_SCHEMA,
+    MAX_EVIDENCE_IN_PROMPT,
+    SKIPPED_CALL_FAILED,
+    SKIPPED_EMPTY_ANSWER,
+    SKIPPED_LOAD_FAILED,
+    SKIPPED_NO_EVIDENCE,
+    SKIPPED_UNPARSEABLE,
+    Citation,
+    CitationOutcome,
+    apply_citations,
+    parse_citation_draft,
+    render_evidence,
+)
 from cortex.agent.events import (
     ANSWER,
+    CITATIONS,
     LLM_CALL,
     PURPOSE_AGENT_LOOP,
+    PURPOSE_ANSWER_CITATIONS,
     PURPOSE_COMPLETENESS_CHECK,
     PURPOSE_FINAL_ANSWER,
     PURPOSE_TOOL_OUTPUT_SUMMARY,
@@ -45,6 +61,8 @@ from cortex.agent.events import (
     TOOL_CALL_FINISHED,
     TOOL_CALL_STARTED,
     AnswerPayload,
+    CitationsPayload,
+    EventCitation,
     EventEvidence,
     EventMessage,
     LLMCallPayload,
@@ -60,6 +78,7 @@ from cortex.agent.events import (
 )
 from cortex.agent.evidence import record_evidence
 from cortex.agent.prompt import (
+    CITATION_INSTRUCTION,
     COMPLETENESS_CHECK_INSTRUCTION,
     FORCED_ANSWER_INSTRUCTION,
     SUMMARIZE_INSTRUCTION,
@@ -67,7 +86,8 @@ from cortex.agent.prompt import (
     build_system_prompt,
 )
 from cortex.llm import Provider, build_provider, safe_error_message
-from cortex.models import AgentRun, Conversation, Message
+from cortex.models import AgentRun, Conversation, Evidence, Message
+from cortex.models import Citation as CitationRow
 from cortex.tools import (
     EvidenceItem,
     InvalidArgumentError,
@@ -355,7 +375,7 @@ class Orchestrator:
             return
 
         # The citation pass runs between the investigation and the write-back.
-        cited = self._cite(state, answer)
+        cited = self.cite(state, answer)
 
         try:
             self._complete(state, cited, forced)
@@ -365,9 +385,166 @@ class Orchestrator:
             logger.exception("agent: failed to persist answer", extra={"run_id": str(state.run_id)})
             self._fail(state, "failed to persist answer")
 
-    def _cite(self, state: RunState, answer: str) -> str:
-        """A pass-through until the citation pass lands with the trace."""
-        return answer
+    # ---------------------------------------------------------- citations --
+
+    def cite(self, state: RunState, draft: str) -> CitationOutcome:
+        """Run the citation pass over a draft answer. Never raises.
+
+        Every failure degrades to the uncited draft with a reason recorded on the
+        outcome, because by this point the investigation has already spent a
+        dozen paid calls to produce a usable answer.
+        """
+        # Captured as the rows load, so a failure after that point still reports
+        # how much evidence the run actually had — reporting zero would say
+        # "nothing was citable" about a run with a dozen sources.
+        evidence_count = 0
+
+        def uncited(reason: str) -> CitationOutcome:
+            return CitationOutcome(answer=draft, skipped=reason, evidence_count=evidence_count)
+
+        try:
+            rows = list(Evidence.objects.filter(agent_run_id=state.run_id).order_by("seq"))
+        except Exception:
+            logger.exception(
+                "agent: could not load evidence for citation pass",
+                extra={"run_id": str(state.run_id)},
+            )
+            return uncited(SKIPPED_LOAD_FAILED)
+
+        if not rows:
+            # A run that answered from the conversation alone, or one whose every
+            # tool call failed. Nothing to cite is legitimate, not an error.
+            return uncited(SKIPPED_NO_EVIDENCE)
+
+        evidence_count = len(rows)
+        if len(rows) > MAX_EVIDENCE_IN_PROMPT:
+            logger.info(
+                "agent: truncating evidence list for citation pass",
+                extra={
+                    "run_id": str(state.run_id),
+                    "total": len(rows),
+                    "listed": MAX_EVIDENCE_IN_PROMPT,
+                },
+            )
+            rows = rows[:MAX_EVIDENCE_IN_PROMPT]
+            evidence_count = len(rows)
+
+        try:
+            response = self._generate_citations(state, draft, rows)
+        except Exception as exc:
+            logger.warning(
+                "agent: citation pass failed, storing the uncited answer",
+                extra={"run_id": str(state.run_id), "error": safe_reason(exc)},
+            )
+            return uncited(SKIPPED_CALL_FAILED)
+
+        try:
+            parsed = parse_citation_draft(response.text)
+        except ValueError as exc:
+            logger.warning(
+                "agent: citation pass returned unparseable JSON, storing the uncited answer",
+                extra={"run_id": str(state.run_id), "error": str(exc)},
+            )
+            return uncited(SKIPPED_UNPARSEABLE)
+
+        if not parsed.answer_markdown.strip():
+            logger.warning(
+                "agent: citation pass returned an empty answer, storing the uncited draft",
+                extra={"run_id": str(state.run_id)},
+            )
+            return uncited(SKIPPED_EMPTY_ANSWER)
+
+        answer, resolved, dropped = apply_citations(parsed, len(rows))
+        if dropped > 0:
+            # The hallucinated-citation guard firing: the signal that the model is
+            # inventing sources, which is the exact failure citations make visible.
+            logger.warning(
+                "agent: dropped citations that did not resolve to evidence",
+                extra={
+                    "run_id": str(state.run_id),
+                    "dropped": dropped,
+                    "kept": len(resolved),
+                    "evidence": len(rows),
+                },
+            )
+
+        by_seq = {row.seq: row.id for row in rows}
+        outcome = CitationOutcome(answer=answer, dropped=dropped, evidence_count=len(rows))
+        for item in resolved:
+            row_id = by_seq.get(item.evidence_seq)
+            if row_id is None:
+                # Unreachable today — apply_citations range-checks against the
+                # rows, which are numbered contiguously from 1. Logged because
+                # the failure would be invisible: a rendered marker with no row.
+                logger.error(
+                    "agent: citation marker resolved to no evidence row",
+                    extra={
+                        "run_id": str(state.run_id),
+                        "marker": item.marker,
+                        "evidence_seq": item.evidence_seq,
+                    },
+                )
+                continue
+            outcome.citations.append(
+                Citation(
+                    marker=item.marker,
+                    evidence_id=row_id,
+                    evidence_seq=item.evidence_seq,
+                    claim=item.claim,
+                )
+            )
+        return outcome
+
+    def _generate_citations(
+        self, state: RunState, draft: str, rows: list[Evidence]
+    ) -> llm.Response:
+        """The structured provider call.
+
+        The injected turns are appended to `state.messages` here and recorded on
+        the `llm_call` event, exactly as `_generate` does: pause/resume rebuilds
+        the transcript from those events, so a turn that entered the conversation
+        unrecorded makes the replay diverge from what the model actually saw.
+
+        The evidence list is fenced, and the stakes are higher than for a tool
+        observation: this call's answer REPLACES the stored one, so text that
+        talks the model into rewriting it changes what the user is shown while
+        the trace still looks like a normal run.
+        """
+        injected = (
+            llm.Message(role="assistant", content=draft),
+            llm.Message(
+                role="user",
+                content=CITATION_INSTRUCTION
+                + "\n\nEVIDENCE\n"
+                + fence("evidence", "", "untrusted", render_evidence(rows)),
+            ),
+        )
+        state.messages.extend(injected)
+
+        request = llm.Request(model=state.model, system=state.system, messages=list(state.messages))
+        start = time.monotonic()
+        try:
+            response = _bounded(
+                lambda: state.provider.generate_structured(request, CITATION_SCHEMA),
+                self._llm_timeout,
+            )
+        except Exception as exc:
+            raise ProviderError("citation generation failed") from exc
+        latency_ms = int((time.monotonic() - start) * 1000)
+
+        state.input_tokens += response.input_tokens
+        state.output_tokens += response.output_tokens
+        self._record_llm_call(
+            state,
+            state.iterations,
+            PURPOSE_ANSWER_CITATIONS,
+            state.model,
+            len(request.messages),
+            response,
+            latency_ms,
+            injected,
+        )
+        return response
 
     # --------------------------------------------------------------- loop --
 
@@ -742,7 +919,8 @@ class Orchestrator:
 
     # ---------------------------------------------------------- terminal --
 
-    def _complete(self, state: RunState, answer: str, forced: bool) -> None:
+    def _complete(self, state: RunState, cited: CitationOutcome, forced: bool) -> None:
+        answer = cited.answer
         now = self._now()
         latency_ms = self._elapsed_ms()
         with transaction.atomic():
@@ -755,6 +933,7 @@ class Orchestrator:
                 content=answer,
                 agent_run_id=state.run_id,
             )
+            self._record_citations(state, cited)
             append_event(
                 state.run_id,
                 ANSWER,
@@ -782,6 +961,41 @@ class Orchestrator:
             # Touched explicitly: `auto_now` only fires on a save of that model,
             # and the conversation list is ordered by this column.
             Conversation.objects.filter(id=state.conversation_id).update(updated_at=now)
+
+    def _record_citations(self, state: RunState, cited: CitationOutcome) -> None:
+        """Persist the citation rows and the `citations` event.
+
+        Shares `_complete`'s transaction: the answer text carries [n] markers,
+        and a marker whose row was never written points at nothing.
+        """
+        for item in cited.citations:
+            CitationRow.objects.create(
+                agent_run_id=state.run_id,
+                evidence_id=item.evidence_id,
+                marker=item.marker,
+                claim_text=item.claim or None,
+            )
+        append_event(
+            state.run_id,
+            CITATIONS,
+            CitationsPayload(
+                citations=[
+                    EventCitation(
+                        marker=item.marker,
+                        evidence_id=item.evidence_id,
+                        evidence_seq=item.evidence_seq,
+                        claim=item.claim,
+                    )
+                    for item in cited.citations
+                ],
+                dropped=cited.dropped,
+                evidence_count=cited.evidence_count,
+                # Absent when the pass ran normally: "the run gathered no
+                # evidence" and "the citation call timed out" look identical
+                # from the outside, and only one of them is a problem.
+                skipped=cited.skipped or None,
+            ),
+        )
 
     def _fail(self, state: RunState, reason: str) -> None:
         """`reason` must already be safe to persist: it is written to the error
