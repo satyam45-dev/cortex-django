@@ -58,6 +58,7 @@ from cortex.agent.events import (
     normalize_args,
     to_event_tool_call,
 )
+from cortex.agent.evidence import record_evidence
 from cortex.agent.prompt import (
     COMPLETENESS_CHECK_INSTRUCTION,
     FORCED_ANSWER_INSTRUCTION,
@@ -580,9 +581,13 @@ class Orchestrator:
                         latency_ms=latency_ms,
                     ),
                 )
-                _insert_tool_call(
+                tool_call_id = _insert_tool_call(
                     state.run_id, call, observation, status, error, latency_ms, outcome
                 )
+                # One transaction for all three: they are three views of a single
+                # fact, and a citation resolving to evidence the transcript never
+                # mentions is worse than either being absent.
+                record_evidence(state.run_id, tool_call_id, call.name, outcome.evidence)
             return observation
 
         if tool is None:
@@ -875,13 +880,14 @@ def _insert_tool_call(
     error: str | None,
     latency_ms: int,
     outcome: ToolOutcome,
-) -> None:
+) -> UUID:
     """The queryable projection of what the transcript already records.
 
     `seq` is computed inside the INSERT for the same reason the event one is: a
     resumed run has to continue rather than collide.
     """
     summary = snippet(outcome.summary or observation) or None
+    call_id = uuid.uuid4()
     with connection.cursor() as cursor:
         cursor.execute(
             """
@@ -892,7 +898,7 @@ def _insert_tool_call(
             FROM tool_calls WHERE agent_run_id = %s
             """,
             [
-                uuid.uuid4(),
+                call_id,
                 run_id,
                 call.name,
                 json.dumps(normalize_args(call.arguments)),
@@ -904,6 +910,7 @@ def _insert_tool_call(
                 run_id,
             ],
         )
+    return call_id
 
 
 def run_agent(
