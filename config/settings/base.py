@@ -190,7 +190,7 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
 # Explicit, not autodiscovered: cortex.tasks.__init__ is deliberately
 # Celery-free, so autodiscovery would import it and find no tasks.
-CELERY_IMPORTS = ("cortex.tasks.runs",)
+CELERY_IMPORTS = ("cortex.tasks.runs", "cortex.tasks.index")
 
 # In-process with the worker (-B) rather than a second service: the host
 # charges per service and a once-a-minute sweep does not justify one.
@@ -244,6 +244,8 @@ RUNS_PER_USER_PER_HOUR = env_int("RUNS_PER_USER_PER_HOUR", 20)
 WRITES_PER_USER_PER_HOUR = env_int("WRITES_PER_USER_PER_HOUR", 10)
 ACTION_TTL = env_duration("ACTION_TTL", timedelta(hours=24))
 INDEX_REFRESH_COOLDOWN = env_duration("INDEX_REFRESH_COOLDOWN", timedelta(minutes=15))
+# Caps one crawl. Without it a crawl is unbounded in both time and OpenAI spend.
+INDEX_MAX_DOCUMENTS = env_int("INDEX_MAX_DOCUMENTS", 400)
 
 # ----------------------------------------------------------------- sources --
 
