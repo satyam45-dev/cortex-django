@@ -63,10 +63,7 @@ seed: ## load the fixtures into Jira, Notion and Gmail
 eval: ## run the evaluation suite
 	uv run python manage.py eval $(EVAL_FLAGS)
 
-# The Content-Type header is required, not decorative: the endpoint rejects a
-# request without it, which is what forces a browser to preflight it and stops
-# any page you happen to be visiting from queueing crawls at your local server.
-index: ## trigger reindexing of all sources into the vector store
-	curl -sS -f -X POST -H 'Content-Type: application/json' \
-		-H "Authorization: Bearer $(AUTH_API_TOKEN)" \
-		-d '{}' localhost:$(PORT)/api/admin/index
+# The management command, not an HTTP call: the indexer has no HTTP surface yet.
+# Pass one source with SOURCE=notion; omit it to crawl every configured source.
+index: ## crawl the configured sources into the vector store
+	uv run python manage.py index $(if $(SOURCE),--source $(SOURCE),)
