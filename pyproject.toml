@@ -85,7 +85,7 @@ ignore_missing_imports = true
 # is worth keeping everywhere else — it is what stops a decorator silently
 # erasing a function's signature — so it is relaxed for the one module whose
 # whole content is Celery-decorated entry points, rather than globally.
-module = ["cortex.tasks.runs"]
+module = ["cortex.tasks.runs", "cortex.tasks.index"]
 disallow_untyped_decorators = false
 
 [tool.django-stubs]

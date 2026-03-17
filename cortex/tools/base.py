@@ -58,6 +58,47 @@ class EvidenceItem:
 
 
 @dataclass(frozen=True)
+class Document:
+    """One indexable unit of source content.
+
+    Declared beside `ToolResult` rather than in `cortex.rag` to keep the arrows
+    pointing one way: a source's crawl lives in that source's package because it
+    reuses the same client helpers the tools do, and the shared type living in
+    the RAG layer would make every tool package import it.
+    """
+
+    # Matches `EvidenceItem.source`, so an indexed citation and a live one are
+    # the same shape.
+    source: str
+    # The upsert key with `source`, so it must be stable across crawls — an id,
+    # not a title.
+    external_id: str
+    title: str = ""
+    url: str = ""
+    # Already flattened out of whatever markup the source uses.
+    content: str = ""
+    # Source-specific fields worth keeping (a status, a sender). Stored as
+    # jsonb; not embedded.
+    metadata: dict[str, Any] = field(default_factory=dict)
+    # None when unknown — an absent timestamp is honest, a zero one is not.
+    timestamp: datetime | None = None
+
+
+@runtime_checkable
+class DocumentSource(Protocol):
+    """A system that can be crawled for indexable content.
+
+    `fetch_all` returns everything in one list rather than streaming: the corpora
+    here are thousands of documents at most, the crawl is bounded by a per-source
+    cap, and the indexer needs the whole set anyway to batch its embedding calls.
+    """
+
+    def name(self) -> str: ...
+
+    def fetch_all(self) -> list[Document]: ...
+
+
+@dataclass(frozen=True)
 class Proposal:
     """A write a tool wants performed, returned instead of performing it.
 

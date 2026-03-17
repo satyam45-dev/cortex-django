@@ -96,11 +96,22 @@ def test_each_kind_of_work_goes_to_its_own_queue() -> None:
     assert sent[3][1]["queue"] == AGENT_RUN_QUEUE
 
 
-def test_the_index_job_marker_has_no_answer_yet() -> None:
+@pytest.mark.django_db
+def test_the_index_job_marker_reports_the_newest_finish() -> None:
     """River exposed its own job table for this; Celery has no equivalent, so
-    the marker is written by the indexing task itself — which does not exist
-    yet. "Never" is the honest answer, not a lie of omission."""
+    the marker is a row the indexing task writes itself. "Never" is the honest
+    answer until one has finished."""
+    from cortex.models import IndexJob
+    from cortex.tasks.index import record_finished
+
     assert CeleryEnqueuer().newest_finalized_index_job() is None
+
+    record_finished("notion")
+    record_finished("jira")
+
+    newest = CeleryEnqueuer().newest_finalized_index_job()
+    assert newest is not None
+    assert newest == IndexJob.objects.get(source="jira").finished_at
 
 
 def test_the_tasks_registered_with_celery_match_the_names_the_enqueuer_sends() -> None:

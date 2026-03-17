@@ -7,6 +7,8 @@ every upstream client, and the API process never runs a tool. Callers say
 
 from cortex.tools.base import (
     MAX_SNIPPET_CHARS,
+    Document,
+    DocumentSource,
     EvidenceItem,
     InvalidArgumentError,
     Proposal,
@@ -21,6 +23,8 @@ from cortex.tools.schema import canonical_json, validate
 
 __all__ = [
     "MAX_SNIPPET_CHARS",
+    "Document",
+    "DocumentSource",
     "EvidenceItem",
     "InvalidArgumentError",
     "Proposal",

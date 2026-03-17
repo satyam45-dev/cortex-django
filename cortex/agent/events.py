@@ -25,6 +25,9 @@ TOOL_CALL_FINISHED = "tool_call_finished"
 # in the trace timeline only.
 CONTEXT_COMPACTION = "context_compaction"
 CITATIONS = "citations"
+# Not produced yet — the approval gate arrives with write proposals — but the SSE
+# view already closes on it, so the streaming contract does not change later.
+RUN_PAUSED = "run_paused"
 ANSWER = "answer"
 RUN_FINISHED = "run_finished"
 RUN_FAILED = "run_failed"

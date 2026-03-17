@@ -23,8 +23,23 @@ def build_demo_registry() -> Registry:
     tools.extend(_jira_tools())
     tools.extend(_notion_tools())
     tools.extend(_gmail_tools())
+    tools.extend(_knowledge_base_tools())
     logger.info("demo tool registry built", extra={"tools": len(tools)})
     return Registry(*tools)
+
+
+def _knowledge_base_tools() -> list[Tool]:
+    """Registered only here: the indexed corpus IS the demo workspace, and
+    offering it to a user answering from their own Jira would let demo content
+    into an answer about their real data."""
+    from cortex.llm import build_provider
+    from cortex.rag.factory import build_sources
+    from cortex.rag.search import SearchKnowledgeBaseTool
+
+    sources = sorted(source.name() for source in build_sources())
+    if not sources:
+        return []
+    return [SearchKnowledgeBaseTool(embedder=build_provider(), sources=sources)]
 
 
 def _jira_tools() -> list[Tool]:

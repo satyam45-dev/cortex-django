@@ -80,12 +80,16 @@ class CeleryEnqueuer:
         """When the most recent indexing crawl last finalized.
 
         River exposed its own `river_job` table for this; Celery has no
-        equivalent, so the marker is written by the `index_source` task itself.
-        Nothing records one yet, so the honest answer here is "never" — the one
-        consumer, the Sources refresh cooldown, arrives with the task that
-        writes it.
+        equivalent, so the marker is a row the `index_source` task writes itself.
         """
-        return None
+        from cortex.models import IndexJob
+
+        return (
+            IndexJob.objects.filter(finished_at__isnull=False)
+            .order_by("-finished_at")
+            .values_list("finished_at", flat=True)
+            .first()
+        )
 
     @staticmethod
     def _send(task: str, queue: str, *args: object) -> None:
