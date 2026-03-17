@@ -270,3 +270,64 @@ def test_a_bad_uuid_is_a_bad_request(user: User, api_client: Client) -> None:
 
     assert response.status_code == 400
     assert response.json() == {"error": "run id must be a UUID"}
+
+
+# ---------------------------------------------------- end to end, no network --
+
+
+def test_every_marker_in_the_answer_resolves_to_a_trace_citation(
+    user: User, api_client: Client
+) -> None:
+    """The cross-check the acceptance test runs with curl and jq: the markers in
+    the stored answer and the markers in the trace must be the same set."""
+    import re
+
+    from cortex.agent.orchestrator import Orchestrator
+    from cortex.llm import FakeProvider, ProviderStep
+    from cortex.llm import ToolCall as LLMToolCall
+    from cortex.tools import Registry, ToolResult
+    from tests.stubtools import StubTool, evidence
+
+    conversation = Conversation.objects.create(user=user, title="q")
+    run = AgentRun.objects.create(
+        conversation=conversation, query="which issues are blocked?", status="pending"
+    )
+    tool = StubTool(
+        behaviour=lambda args: ToolResult(
+            content="two blocked issues",
+            evidence=(evidence("ATLAS-12"), evidence("ATLAS-31")),
+        )
+    )
+    provider = FakeProvider(
+        ProviderStep(
+            kind="tools",
+            tool_calls=(LLMToolCall(id="c1", name="stub_tool", arguments='{"q":"blocked"}'),),
+        ),
+        ProviderStep(kind="tools", text="ATLAS-12 and ATLAS-31 are blocked."),
+        ProviderStep(kind="tools", text="ATLAS-12 and ATLAS-31 are blocked."),
+        ProviderStep(
+            kind="structured",
+            # The model picks its own numbers and cites one item it was never
+            # shown; the validator drops that one and renumbers the rest.
+            text=(
+                '{"answer_markdown":"ATLAS-12 [7] and ATLAS-31 [3] are blocked, unlike [9].",'
+                '"citations":[{"marker":"[7]","evidence_id":1,"claim":"ATLAS-12 is blocked"},'
+                '{"marker":"[3]","evidence_id":2,"claim":"ATLAS-31 is blocked"},'
+                '{"marker":"[9]","evidence_id":6,"claim":"invented"}]}'
+            ),
+        ),
+    )
+
+    Orchestrator(provider=provider, registry=Registry(tool), model="gpt-4o").run(run.id)
+
+    run.refresh_from_db()
+    assert run.status == "completed"
+    assert run.answer == "ATLAS-12 [1] and ATLAS-31 [2] are blocked, unlike."
+
+    body = api_client.get(f"/api/runs/{run.id}/trace").json()
+    in_answer = sorted(set(re.findall(r"\[\d+\]", run.answer or "")))
+    in_trace = sorted({citation["marker"] for citation in body["citations"]})
+
+    assert in_answer == in_trace == ["[1]", "[2]"]
+    assert [citation["external_id"] for citation in body["citations"]] == ["ATLAS-12", "ATLAS-31"]
+    assert body["citations"][0]["url"] == "https://example.test/browse/ATLAS-12"
