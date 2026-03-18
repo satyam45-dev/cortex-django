@@ -50,7 +50,7 @@ def list_conversations(request: HttpRequest) -> list[Conversation]:
     """Newest-updated first. Never null: an empty list is "no conversations yet",
     and making the frontend distinguish [] from null would be a bug factory."""
     user = current_user(request)
-    return list(Conversation.objects.filter(user=user).order_by("-updated_at", "-created_at"))
+    return list(Conversation.objects.filter(user_id=user.id).order_by("-updated_at", "-created_at"))
 
 
 @api.get(
@@ -69,7 +69,7 @@ def list_conversation_messages(request: HttpRequest, conversation_id: str) -> li
     # Ownership through the same queryset predicate POST /api/chat uses. The same
     # answer for unknown and not-yours, so the endpoint does not confirm which
     # ids exist.
-    if not Conversation.objects.filter(id=parsed, user=user).exists():
+    if not Conversation.objects.filter(id=parsed, user_id=user.id).exists():
         raise NotFound("conversation not found")
 
     # (created_at, id): Django writes auto_now_add in Python, so two rows in one

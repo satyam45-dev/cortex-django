@@ -22,7 +22,6 @@ import time
 from collections.abc import AsyncIterator
 from uuid import UUID
 
-from asgiref.sync import sync_to_async
 from django.http import HttpRequest, HttpResponseBase, StreamingHttpResponse
 
 from cortex.agent.events import RUN_FAILED, RUN_FINISHED, RUN_PAUSED
@@ -82,12 +81,12 @@ async def run_events_stream(request: HttpRequest, run_id: str) -> HttpResponseBa
     except (AttributeError, TypeError, ValueError) as exc:
         raise BadRequest("run id must be a UUID") from exc
 
-    user = await sync_to_async(current_user)(request)
+    user = current_user(request)
 
     # Ownership BEFORE any SSE header is written: the stream exposes the full
     # transcript, so an unknown or foreign run must 404 as a plain JSON error
     # while that is still possible.
-    run = await AgentRun.objects.filter(id=parsed, conversation__user=user).afirst()
+    run = await AgentRun.objects.filter(id=parsed, conversation__user_id=user.id).afirst()
     if run is None:
         raise NotFound("run not found")
 

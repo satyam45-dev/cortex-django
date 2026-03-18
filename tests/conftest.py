@@ -10,11 +10,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import datetime
+from importlib import import_module
 from uuid import UUID
 
 import pytest
 from django.test import Client
 
+from cortex.auth import SESSION_USER_KEY
 from cortex.models import User
 
 
@@ -41,9 +43,39 @@ def other_user(db: None) -> User:
     return User.objects.create(email="someone.else@example.com")
 
 
+def sign_in(client: Client, user: User) -> Client:
+    """Give a test client a session cookie for `user`.
+
+    Built through the configured session engine rather than by calling the login
+    endpoint, so a handler test never depends on a round trip to Google.
+    """
+    from django.conf import settings
+
+    engine = import_module(str(settings.SESSION_ENGINE))
+    session = engine.SessionStore()
+    session[SESSION_USER_KEY] = str(user.id)
+    session.save()
+    client.cookies[str(settings.SESSION_COOKIE_NAME)] = session.session_key or ""
+    return client
+
+
 @pytest.fixture
-def api_client() -> Client:
+def anonymous_client() -> Client:
+    """A client carrying no credential at all."""
     return Client()
+
+
+@pytest.fixture
+def api_client(user: User) -> Client:
+    """Signed in as the dev user, which is what every handler test assumes."""
+    return sign_in(Client(), user)
+
+
+@pytest.fixture
+def other_client(other_user: User) -> Client:
+    """Signed in as somebody else — the second identity every ownership
+    assertion needs."""
+    return sign_in(Client(), other_user)
 
 
 class RecordingEnqueuer:

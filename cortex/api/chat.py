@@ -70,12 +70,12 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
 
     with transaction.atomic():
         if conversation_id is None:
-            conversation = Conversation.objects.create(user=user, title=_title(message))
+            conversation = Conversation.objects.create(user_id=user.id, title=_title(message))
         else:
             # Ownership belongs in the queryset: fetch-then-compare is one forgotten
             # line away from an IDOR.
             try:
-                conversation = Conversation.objects.get(id=conversation_id, user=user)
+                conversation = Conversation.objects.get(id=conversation_id, user_id=user.id)
             except Conversation.DoesNotExist as exc:
                 raise NotFound("conversation not found") from exc
 

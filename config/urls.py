@@ -12,7 +12,15 @@ from cortex.api.router import api
 
 # Importing these registers their routes; listed here so the router does
 # not import its own callers.
-from cortex.api import chat, conversations, events, runs, trace  # noqa: F401  isort:skip
+from cortex.api import (  # noqa: F401  isort:skip
+    authviews,
+    chat,
+    conversations,
+    events,
+    runs,
+    settings,
+    trace,
+)
 
 urlpatterns = [
     path("healthz", healthz, name="healthz"),

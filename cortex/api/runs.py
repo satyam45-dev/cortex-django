@@ -49,7 +49,7 @@ def get_run(request: HttpRequest, run_id: str) -> RunResponse:
     # Ownership is enforced in the query, not in Python. The run id comes
     # straight from the caller, and joining through conversations is what stops
     # this being an IDOR the moment a second user exists.
-    run = AgentRun.objects.filter(id=parsed, conversation__user=user).first()
+    run = AgentRun.objects.filter(id=parsed, conversation__user_id=user.id).first()
     if run is None:
         # The same answer for "does not exist" and "is not yours", so the
         # endpoint does not confirm which ids exist.

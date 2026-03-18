@@ -221,6 +221,11 @@ CONTEXT_TOKEN_BUDGET = env_int("CONTEXT_TOKEN_BUDGET", 80000)
 # CSRF defence, and it only works because it is exact.
 FRONTEND_ORIGIN = env("FRONTEND_ORIGIN", default="http://localhost:3000")
 
+# This server's own public origin. The two Google redirect URIs are built from
+# it, and they must match what is registered on the OAuth client exactly.
+PORT = env("PORT", default="8000")
+API_PUBLIC_URL = env("API_PUBLIC_URL").rstrip("/")
+
 GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID")
 GOOGLE_OAUTH_CLIENT_SECRET = env("GOOGLE_OAUTH_CLIENT_SECRET")
 AUTH_ALLOWED_EMAILS = [e.lower() for e in env_list("AUTH_ALLOWED_EMAILS")]

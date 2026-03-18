@@ -31,7 +31,7 @@ def get_run_trace(request: HttpRequest, run_id: str) -> dict[str, Any]:
 
     # Ownership is part of the lookup, exactly as in GET /api/runs/{id}: the run
     # id is caller-supplied, and a trace exposes far more than the answer does.
-    run = AgentRun.objects.filter(id=parsed, conversation__user=user).first()
+    run = AgentRun.objects.filter(id=parsed, conversation__user_id=user.id).first()
     if run is None:
         raise NotFound("run not found")
 
