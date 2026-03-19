@@ -27,13 +27,20 @@ from cortex.llm.provider import (
     ToolCall,
     ToolDef,
 )
+from cortex.llm.validate import (
+    VALIDATE_TIMEOUT,
+    KeyValidationError,
+    validate_openai_key,
+)
 
 __all__ = [
     "DEFAULT_BASE_URL",
     "MAX_RETRIES",
     "REQUEST_TIMEOUT",
+    "VALIDATE_TIMEOUT",
     "FakeProvider",
     "FakeProviderError",
+    "KeyValidationError",
     "Message",
     "OpenAIProvider",
     "Provider",
@@ -49,4 +56,5 @@ __all__ = [
     "build_provider",
     "json_or_empty",
     "safe_error_message",
+    "validate_openai_key",
 ]
