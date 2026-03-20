@@ -24,9 +24,15 @@ from django.http import HttpRequest
 from ninja import Schema, Status
 
 from cortex.api.auth import current_user
-from cortex.api.errors import BadRequest, NotFound, PayloadTooLarge, UnsupportedMediaType
+from cortex.api.errors import (
+    BadRequest,
+    Conflict,
+    NotFound,
+    PayloadTooLarge,
+    UnsupportedMediaType,
+)
 from cortex.api.router import api
-from cortex.models import AgentRun, Conversation, Message
+from cortex.models import AgentRun, Conversation, Message, UserLLMKey
 from cortex.tasks import get_enqueuer
 
 logger = logging.getLogger(__name__)
@@ -69,6 +75,17 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
     enqueuer = get_enqueuer()
 
     with transaction.atomic():
+        # Bring-your-own-key, checked before anything is created. A run without a
+        # stored key would otherwise only fail in the worker, after a row and a
+        # task exist; the worker still decrypts at execution time, so this is the
+        # fail-fast rather than the source of truth.
+        #
+        # The body string is load-bearing: the client routes on it to
+        # /settings?reason=llm_key_required, so it is exactly that — no
+        # punctuation, no capitalisation.
+        if not UserLLMKey.objects.filter(user_id=user.id).exists():
+            raise Conflict("llm_key_required")
+
         if conversation_id is None:
             conversation = Conversation.objects.create(user_id=user.id, title=_title(message))
         else:

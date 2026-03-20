@@ -193,11 +193,13 @@ def test_a_missing_run_is_a_no_op(db: None) -> None:
 def test_the_celery_task_drives_the_orchestrator(
     user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The task is thin on purpose. This asserts the wiring — the id is parsed
-    and handed on — and nothing about the loop."""
+    """The task is thin on purpose. This asserts the wiring — the id is parsed,
+    and the run is billed to its owner's key — and nothing about the loop."""
     run = conversation_with_question(user)
     provider = answer_twice("answer from the task")
-    monkeypatch.setattr("cortex.agent.orchestrator.build_provider", lambda: provider)
+    # The worker is the process that runs on real credentials, so this is where
+    # the per-user factory is wired in.
+    monkeypatch.setattr("cortex.tasks.runs.provider_for_user", lambda _: provider)
     # The demo registry reads live credentials out of the environment; the task
     # test is about the id reaching the loop, not about the tools.
     monkeypatch.setattr("cortex.agent.orchestrator._demo_registry", Registry)

@@ -18,6 +18,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from cortex.agent import run_agent
+from cortex.keys.provider import provider_for_user
 from cortex.models import AgentRun
 from cortex.tasks.names import AGENT_RUN_QUEUE, AGENT_RUN_TASK, REAP_PENDING_RUNS_TASK
 
@@ -43,7 +44,10 @@ def agent_run(self: Any, run_id: str) -> None:
     zero rows and returns.
     """
     logger.info("agent run task started", extra={"run_id": run_id, "attempt": self.request.retries})
-    run_agent(UUID(run_id))
+    # The worker is the one process that runs on real users' credentials, so it
+    # is the one that passes the per-user factory: every run is billed to its
+    # owner's own key, never the server's.
+    run_agent(UUID(run_id), provider_for_user=provider_for_user)
 
 
 @shared_task(name=REAP_PENDING_RUNS_TASK, queue=AGENT_RUN_QUEUE)

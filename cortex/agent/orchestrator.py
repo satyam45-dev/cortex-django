@@ -138,6 +138,32 @@ class ExternalSourcesUnreachable(Exception):
     safe to persist verbatim."""
 
 
+class LLMKeyUnavailable(Exception):
+    """A per-user provider failure that will not heal on retry: no stored key, a
+    key that no longer decrypts, or a provider with no implementation."""
+
+
+class NoUsableSources(Exception):
+    """The owner has connections and every one of them is broken.
+
+    Carries the honest empty registry and `Sources` so the run it fails still
+    records what was attempted — distinct from having nothing connected at all,
+    which is a run that never starts.
+    """
+
+    def __init__(self, message: str, registry: Registry, sources: Sources) -> None:
+        super().__init__(message)
+        self.registry = registry
+        self.sources = sources
+
+
+# Both are written to `agent_runs.error` and rendered by the trace panel.
+LLM_KEY_REQUIRED_REASON = "llm key required — add your API key in Settings"
+NO_USABLE_SOURCES_REASON = (
+    "your connected sources need attention — reconnect them on the Connections page"
+)
+
+
 class ToolTimeoutError(Exception):
     """A tool outlasted its per-attempt budget. Worth one more attempt."""
 
@@ -214,7 +240,9 @@ class RunState:
     run_id: UUID
     conversation_id: UUID
     owner_id: UUID
-    provider: Provider
+    # None until the owner's key is resolved, which happens after the claim so a
+    # keyless run is marked failed rather than left pending.
+    provider: Provider | None
     registry: Registry
     sources: Sources
     started: datetime
@@ -238,6 +266,13 @@ class RunState:
     input_tokens: int = 0
     output_tokens: int = 0
 
+    def llm(self) -> Provider:
+        """The provider this run bills to. A None here is a wiring mistake
+        rather than a runtime condition: `_drive` resolves it before the loop."""
+        if self.provider is None:
+            raise RuntimeError("agent: run reached the loop with no provider")
+        return self.provider
+
 
 class Orchestrator:
     """Runs agent loops."""
@@ -245,9 +280,11 @@ class Orchestrator:
     def __init__(
         self,
         *,
-        provider: Provider,
-        registry: Registry,
+        provider: Provider | None = None,
+        registry: Registry | None = None,
         sources: Sources | None = None,
+        provider_for_user: Callable[[UUID], Provider] | None = None,
+        registry_for_user: Callable[[UUID], tuple[Registry, Sources]] | None = None,
         model: str = "",
         utility_model: str = "",
         max_iterations: int = 0,
@@ -256,9 +293,20 @@ class Orchestrator:
         llm_timeout: float = 0.0,
         now: Any = None,
     ) -> None:
+        if provider is None and provider_for_user is None:
+            raise ValueError("agent: one of provider or provider_for_user is required")
+        if registry is None and registry_for_user is None:
+            raise ValueError("agent: one of registry or registry_for_user is required")
         self._provider = provider
-        self._registry = registry
+        # Never read once a factory is set; an empty stand-in keeps the field a
+        # Registry so nothing downstream has to re-check for None.
+        self._registry = registry if registry is not None else Registry()
         self._sources = sources or Sources()
+        # There is deliberately no fallback from these to the server-wide
+        # provider and registry: a user's missing key must never silently bill
+        # the server's, and demo data must never silently stand in for theirs.
+        self._provider_for_user = provider_for_user
+        self._registry_for_user = registry_for_user
         self._model = model or str(settings.LLM_MODEL)
         self._utility_model = utility_model or str(settings.LLM_UTILITY_MODEL) or self._model
         self._max_iterations = max_iterations or int(settings.MAX_ITERATIONS)
@@ -282,12 +330,27 @@ class Orchestrator:
             logger.warning("agent: run no longer exists, skipping", extra={"run_id": str(run_id)})
             return
 
-        state = self._begin(run_id, owner_id)
+        # Resolved before the claim: building a user's clients can involve a
+        # credential round trip, which has no business inside a held transaction.
+        registry, sources, unusable = self._resolve_registry(owner_id)
+
+        state = self._begin(run_id, owner_id, registry, sources)
         if state is None:
             logger.info("agent: run already finished, skipping", extra={"run_id": str(run_id)})
             return
 
-        self._drive(state)
+        self._drive(state, unusable)
+
+    def _resolve_registry(self, owner_id: UUID) -> tuple[Registry, Sources, NoUsableSources | None]:
+        """This run's tools. `NoUsableSources` is carried rather than raised: the
+        run should still start, so its failure has a trace saying what it tried."""
+        if self._registry_for_user is None:
+            return self._registry, self._sources, None
+        try:
+            registry, sources = self._registry_for_user(owner_id)
+        except NoUsableSources as exc:
+            return exc.registry, exc.sources, exc
+        return registry, sources, None
 
     def _resolve_owner(self, run_id: UUID) -> UUID | None:
         """Read before the claim: the rows are immutable — the run and its
@@ -299,7 +362,9 @@ class Orchestrator:
         )
         return row
 
-    def _begin(self, run_id: UUID, owner_id: UUID) -> RunState | None:
+    def _begin(
+        self, run_id: UUID, owner_id: UUID, registry: Registry, sources: Sources
+    ) -> RunState | None:
         """Claim the run, load its conversation, and open the transcript.
 
         One transaction, so a run is either fully started or not started at all.
@@ -321,8 +386,8 @@ class Orchestrator:
                 conversation_id=run.conversation_id,
                 owner_id=owner_id,
                 provider=self._provider,
-                registry=self._registry,
-                sources=self._sources,
+                registry=registry,
+                sources=sources,
                 started=self._now(),
                 model=run.model or self._model,
             )
@@ -365,7 +430,31 @@ class Orchestrator:
             )
         return state
 
-    def _drive(self, state: RunState) -> None:
+    def _drive(self, state: RunState, unusable: NoUsableSources | None = None) -> None:
+        if unusable is not None:
+            logger.error(
+                "agent: run has no usable sources",
+                extra={"run_id": str(state.run_id), "reason": str(unusable)},
+            )
+            self._fail(state, NO_USABLE_SOURCES_REASON)
+            return
+
+        # Resolved after the claim, so a keyless run is marked failed rather
+        # than left pending. A permanent failure takes the normal fail path and
+        # the task does NOT retry — the condition does not heal, and there is no
+        # money to re-spend on it. Anything else propagates, because permanently
+        # failing a valid-key run over a database blip would be misleading.
+        if self._provider_for_user is not None:
+            try:
+                state.provider = self._provider_for_user(state.owner_id)
+            except LLMKeyUnavailable as exc:
+                logger.error(
+                    "agent: run has no usable llm key",
+                    extra={"run_id": str(state.run_id), "reason": str(exc)},
+                )
+                self._fail(state, LLM_KEY_REQUIRED_REASON)
+                return
+
         try:
             answer, forced = self._investigate(state)
         except Exception as exc:
@@ -525,7 +614,7 @@ class Orchestrator:
         start = time.monotonic()
         try:
             response = _bounded(
-                lambda: state.provider.generate_structured(request, CITATION_SCHEMA),
+                lambda: state.llm().generate_structured(request, CITATION_SCHEMA),
                 self._llm_timeout,
             )
         except Exception as exc:
@@ -631,11 +720,11 @@ class Orchestrator:
         try:
             if definitions:
                 response = _bounded(
-                    lambda: state.provider.generate_with_tools(request, definitions),
+                    lambda: state.llm().generate_with_tools(request, definitions),
                     self._llm_timeout,
                 )
             else:
-                response = _bounded(lambda: state.provider.generate(request), self._llm_timeout)
+                response = _bounded(lambda: state.llm().generate(request), self._llm_timeout)
         except Exception as exc:
             raise ProviderError(f"{purpose} generation failed") from exc
         latency_ms = int((time.monotonic() - start) * 1000)
@@ -657,7 +746,7 @@ class Orchestrator:
         )
         start = time.monotonic()
         try:
-            response = _bounded(lambda: state.provider.generate(request), self._llm_timeout)
+            response = _bounded(lambda: state.llm().generate(request), self._llm_timeout)
         except Exception as exc:
             raise ProviderError("summarize tool output failed") from exc
         latency_ms = int((time.monotonic() - start) * 1000)
@@ -1128,12 +1217,29 @@ def _insert_tool_call(
 
 
 def run_agent(
-    run_id: UUID, provider: Provider | None = None, registry: Registry | None = None
+    run_id: UUID,
+    provider: Provider | None = None,
+    registry: Registry | None = None,
+    *,
+    provider_for_user: Callable[[UUID], Provider] | None = None,
+    registry_for_user: Callable[[UUID], tuple[Registry, Sources]] | None = None,
 ) -> None:
-    """Execute one queued agent run. The entry point the Celery task calls."""
+    """Execute one queued agent run. The entry point the Celery task calls.
+
+    The factories are the bring-your-own-key path: with them every run answers
+    on its owner's key and their own connected sources. Without them — evals,
+    tests, management commands — every run uses the configured provider and the
+    demo workspace.
+    """
+    if provider is None and provider_for_user is None:
+        provider = build_provider()
+    if registry is None and registry_for_user is None:
+        registry = _demo_registry()
     Orchestrator(
-        provider=provider or build_provider(),
-        registry=registry if registry is not None else _demo_registry(),
+        provider=provider,
+        registry=registry,
+        provider_for_user=provider_for_user,
+        registry_for_user=registry_for_user,
     ).run(run_id)
 
 

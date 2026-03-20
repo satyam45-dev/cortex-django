@@ -24,6 +24,16 @@ pytestmark = pytest.mark.django_db
 JSON = "application/json"
 
 
+@pytest.fixture(autouse=True)
+def _can_start_a_run(stored_key: User) -> None:
+    """Every test here is about the request, not about the gates in front of it.
+
+    The two 409 gates — a missing LLM key, no connected sources — have their own
+    module; without a key on file every test below would 409 before reaching the
+    behaviour it asserts.
+    """
+
+
 def post(client: Client, body: Any, content_type: str = JSON) -> Any:
     payload = body if isinstance(body, str | bytes) else json.dumps(body)
     return client.post("/api/chat", data=payload, content_type=content_type)

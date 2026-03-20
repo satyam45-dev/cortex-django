@@ -122,3 +122,14 @@ def recording_enqueuer() -> Iterator[RecordingEnqueuer]:
     enqueuer = RecordingEnqueuer()
     with use_enqueuer(enqueuer):
         yield enqueuer
+
+
+@pytest.fixture
+def stored_key(user: User) -> User:
+    """A user with an LLM key on file — the first thing POST /api/chat checks."""
+    from cortex.models import UserLLMKey
+
+    UserLLMKey.objects.create(
+        user=user, provider="openai", key_ciphertext=b"ciphertext", key_last4="Ab12"
+    )
+    return user
