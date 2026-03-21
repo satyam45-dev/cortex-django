@@ -16,6 +16,7 @@ from cortex.api import (  # noqa: F401  isort:skip
     authviews,
     chat,
     connections,
+    connections_gmail,
     conversations,
     events,
     runs,
