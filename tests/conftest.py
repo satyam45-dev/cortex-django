@@ -133,3 +133,15 @@ def stored_key(user: User) -> User:
         user=user, provider="openai", key_ciphertext=b"ciphertext", key_last4="Ab12"
     )
     return user
+
+
+@pytest.fixture
+def connected_source(user: User) -> User:
+    """A user with one source of their own connected — the second thing
+    POST /api/chat checks, and what puts their account in user mode."""
+    from cortex.models import UserConnection
+
+    UserConnection.objects.create(
+        user=user, source="jira", credentials_ciphertext=b"ciphertext", identity={}
+    )
+    return user

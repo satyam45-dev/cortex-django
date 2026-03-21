@@ -32,6 +32,7 @@ from cortex.api.errors import (
     UnsupportedMediaType,
 )
 from cortex.api.router import api
+from cortex.connections import build_connection_service
 from cortex.models import AgentRun, Conversation, Message, UserLLMKey
 from cortex.tasks import get_enqueuer
 
@@ -85,6 +86,13 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
         # punctuation, no capitalisation.
         if not UserLLMKey.objects.filter(user_id=user.id).exists():
             raise Conflict("llm_key_required")
+
+        # The same fail-fast for sources. An account that has connected nothing,
+        # on a deployment with no demo workspace or without asking for it, has
+        # nothing to search — so it gets routed to Connections rather than a run
+        # row that exists only to fail. The string is routed on, like the one above.
+        if not build_connection_service().has_sources(user.id):
+            raise Conflict("no_sources_connected")
 
         if conversation_id is None:
             conversation = Conversation.objects.create(user_id=user.id, title=_title(message))

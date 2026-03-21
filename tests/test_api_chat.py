@@ -25,12 +25,12 @@ JSON = "application/json"
 
 
 @pytest.fixture(autouse=True)
-def _can_start_a_run(stored_key: User) -> None:
+def _can_start_a_run(stored_key: User, connected_source: User) -> None:
     """Every test here is about the request, not about the gates in front of it.
 
-    The two 409 gates — a missing LLM key, no connected sources — have their own
-    module; without a key on file every test below would 409 before reaching the
-    behaviour it asserts.
+    The two conflict gates — a missing LLM key, no connected sources — have their
+    own module; without both in place every test below would be turned away
+    before reaching the behaviour it asserts.
     """
 
 

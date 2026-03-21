@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from django.test import Client
 from django.utils import timezone
 
 from cortex.agent import run_agent
+from cortex.agent.prompt import Sources
 from cortex.llm import FakeProvider, ProviderStep
 from cortex.models import AgentRun, Conversation, LLMCall, Message, User
 from cortex.tasks.runs import REAPED_ERROR, agent_run, reap_pending_runs
@@ -200,9 +202,12 @@ def test_the_celery_task_drives_the_orchestrator(
     # The worker is the process that runs on real credentials, so this is where
     # the per-user factory is wired in.
     monkeypatch.setattr("cortex.tasks.runs.provider_for_user", lambda _: provider)
-    # The demo registry reads live credentials out of the environment; the task
-    # test is about the id reaching the loop, not about the tools.
-    monkeypatch.setattr("cortex.agent.orchestrator._demo_registry", Registry)
+    # The registry factory reads live credentials out of the environment; the
+    # task test is about the id reaching the loop, not about the tools.
+    monkeypatch.setattr(
+        "cortex.tasks.runs.build_registry_builder",
+        lambda: SimpleNamespace(for_user=lambda _: (Registry(), Sources())),
+    )
 
     agent_run.apply(args=[str(run.id)]).get()
 

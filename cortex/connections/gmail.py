@@ -25,13 +25,18 @@ def google_credentials(token_url: str = "") -> Credentials:
     )
 
 
-def build_client(token: Token, *, base_url: str = "") -> GmailClient:
+def build_token_source(token: Token) -> TokenSource:
+    """No token path and no write-back: Google rotates a refresh token only on
+    re-consent, which flows through the connect callback and re-stores anyway."""
+    return TokenSource(credentials=google_credentials(), token=token)
+
+
+def build_client(source: TokenSource, *, base_url: str = "") -> GmailClient:
     """A client on one user's own mailbox.
 
     `allow_unscoped` is legitimate here and nowhere near the demo agent: the
     mailbox is the user's own, so there is nothing to confine the search to.
     """
-    source = TokenSource(credentials=google_credentials(), token=token)
     return GmailClient(token_source=source, allow_unscoped=True, base_url=base_url)
 
 
@@ -42,4 +47,4 @@ def validate_gmail(token: Token, *, base_url: str = "") -> str:
     Gmail flow's equivalent of the paste flows' live validation. The exchange's
     access token is still fresh, so this costs no refresh round trip.
     """
-    return build_client(token, base_url=base_url).user_email()
+    return build_client(build_token_source(token), base_url=base_url).user_email()
