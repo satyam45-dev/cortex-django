@@ -4,6 +4,7 @@ from cortex.tools.notion.blocks import Block, blocks_to_markdown
 from cortex.tools.notion.client import (
     API_VERSION,
     MAX_BLOCKS_PER_PAGE,
+    Bot,
     NotionAPIError,
     NotionClient,
     Page,
@@ -15,6 +16,7 @@ __all__ = [
     "API_VERSION",
     "MAX_BLOCKS_PER_PAGE",
     "Block",
+    "Bot",
     "NotionAPIError",
     "NotionClient",
     "Page",

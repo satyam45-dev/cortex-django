@@ -12,6 +12,7 @@ from cortex.tools.jira.client import (
     SEARCH_FIELDS,
     SEARCH_PAGE_SIZE,
     SOURCE_JIRA,
+    Account,
     JiraAPIError,
     JiraClient,
 )
@@ -28,6 +29,7 @@ __all__ = [
     "SEARCH_FIELDS",
     "SEARCH_PAGE_SIZE",
     "SOURCE_JIRA",
+    "Account",
     "JiraAPIError",
     "JiraClient",
     "adf_to_text",

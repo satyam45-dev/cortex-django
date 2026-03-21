@@ -15,6 +15,7 @@ from cortex.api.router import api
 from cortex.api import (  # noqa: F401  isort:skip
     authviews,
     chat,
+    connections,
     conversations,
     events,
     runs,

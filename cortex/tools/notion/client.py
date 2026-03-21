@@ -199,6 +199,15 @@ class _Budget:
         self.remaining = remaining
 
 
+@dataclass(frozen=True)
+class Bot:
+    """The integration a token authenticates as. `workspace_name` may be empty —
+    Notion reports it only for workspace-owned integrations."""
+
+    name: str = ""
+    workspace_name: str = ""
+
+
 class NotionClient:
     """Talks to one Notion workspace."""
 
@@ -238,6 +247,22 @@ class NotionClient:
         directly rather than gaining a mutating method a model could reach.
         """
         return self._http
+
+    def current_bot(self) -> Bot:
+        """The integration this token authenticates as, via GET /v1/users/me.
+
+        It doubles as the live credential check for the paste-a-connection flow:
+        a bad token surfaces here as a `NotionAPIError` before anything is
+        stored.
+        """
+        raw = self._http.get("/v1/users/me")
+        body = raw if isinstance(raw, Mapping) else {}
+        bot = body.get("bot")
+        workspace = bot.get("workspace_name") if isinstance(bot, Mapping) else None
+        return Bot(
+            name=as_text(body.get("name")),
+            workspace_name=workspace if isinstance(workspace, str) else "",
+        )
 
     def get_page(self, page_id: str) -> Page:
         raw = self._http.get(f"/v1/pages/{quote(page_id, safe='')}")
