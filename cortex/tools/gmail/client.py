@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
@@ -25,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 API_BASE_URL = "https://gmail.googleapis.com"
 MESSAGES_PATH = "/gmail/v1/users/me/messages"
+PROFILE_PATH = "/gmail/v1/users/me/profile"
 
 # Gmail's per-user quota is generous, but a search that fans out into one
 # metadata fetch per hit is exactly the burst shape that trips it.
@@ -198,6 +200,18 @@ class GmailClient:
                 f"mailbox is scoped to {self._query_scope!r}; rewrite it with matched parentheses"
             )
         return f"{self._query_scope} ({trimmed})"
+
+    def user_email(self) -> str:
+        """The address of the authenticated mailbox.
+
+        It doubles as the connect flow's live credential check: an exchanged
+        token that cannot read its own profile is never stored.
+        """
+        profile = self._http.get(PROFILE_PATH)
+        address = profile.get("emailAddress") if isinstance(profile, Mapping) else None
+        if not isinstance(address, str) or not address:
+            raise GmailAPIError(200, message="the profile endpoint returned no address")
+        return address
 
     def get_message(self, message_id: str, message_format: str) -> Message:
         params: dict[str, Any] = {"format": message_format}

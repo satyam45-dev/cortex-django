@@ -13,6 +13,7 @@ dependencies = [
     "redis>=5.2",
     "openai>=1.60",
     "pydantic>=2.10",
+    "cryptography>=50.0.1",
 ]
 
 [dependency-groups]

@@ -13,6 +13,7 @@ import json
 import logging
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from urllib.parse import quote
@@ -111,6 +112,16 @@ def parse_error(status: int, raw: bytes) -> Exception:
     return JiraAPIError(status, messages)
 
 
+@dataclass(frozen=True)
+class Account:
+    """The account an API token authenticates as. `email` may be empty —
+    Atlassian privacy settings can hide it even on /myself."""
+
+    account_id: str
+    display_name: str = ""
+    email: str = ""
+
+
 class JiraClient:
     """Talks to one Jira Cloud site over REST v3."""
 
@@ -165,6 +176,23 @@ class JiraClient:
 
     def get(self, path: str, params: Mapping[str, Any] | None = None) -> Any:
         return self._http.get(path, params)
+
+    def myself(self) -> Account:
+        """The account this API token authenticates as.
+
+        It doubles as the live credential check for the paste-a-connection flow:
+        a bad token surfaces here as a `JiraAPIError` before anything is stored.
+        """
+        body = self.get("/rest/api/3/myself")
+        account_id = field_text(body, "accountId")
+        if not account_id:
+            # Not an API error: something answered, but it was not a Jira site.
+            raise ValueError("jira: /myself returned no accountId")
+        return Account(
+            account_id=account_id,
+            display_name=field_text(body, "displayName"),
+            email=field_text(body, "emailAddress"),
+        )
 
     def list_projects(self) -> list[dict[str, Any]]:
         """/project/search rather than the deprecated /project, whose unbounded

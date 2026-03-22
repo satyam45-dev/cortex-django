@@ -13,7 +13,6 @@ complete list.
 
 from __future__ import annotations
 
-import base64
 import os
 import re
 from datetime import timedelta
@@ -222,6 +221,11 @@ CONTEXT_TOKEN_BUDGET = env_int("CONTEXT_TOKEN_BUDGET", 80000)
 # CSRF defence, and it only works because it is exact.
 FRONTEND_ORIGIN = env("FRONTEND_ORIGIN", default="http://localhost:3000")
 
+# This server's own public origin. The two Google redirect URIs are built from
+# it, and they must match what is registered on the OAuth client exactly.
+PORT = env("PORT", default="8000")
+API_PUBLIC_URL = env("API_PUBLIC_URL").rstrip("/")
+
 GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID")
 GOOGLE_OAUTH_CLIENT_SECRET = env("GOOGLE_OAUTH_CLIENT_SECRET")
 AUTH_ALLOWED_EMAILS = [e.lower() for e in env_list("AUTH_ALLOWED_EMAILS")]
@@ -292,24 +296,20 @@ if DEMO_JIRA and not JIRA_PROJECTS:
 # ---------------------------------------------------------------- crypto ----
 
 
-_HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
-
-
 def _encryption_key(raw: str) -> bytes:
     """Decode and validate the AES-256-GCM key. Accepts hex **or** base64.
 
-    Both encodings are supported deliberately, and it is not tolerance for its
-    own sake. The Go implementation takes 64 hex characters, and the two
-    backends are meant to be interchangeable against one database: the key
-    encrypts `user_llm_keys.key_ciphertext` and
+    The decode itself lives in `cortex.keys.cipher.decode_secret`, which is the
+    one implementation the cipher also uses — both encodings are supported
+    deliberately, and it is not tolerance for its own sake. The Go
+    implementation takes 64 hex characters, and the two backends are meant to be
+    interchangeable against one database: the key encrypts
+    `user_llm_keys.key_ciphertext` and
     `user_connections.credentials_ciphertext`, so if Django derived different
     bytes from the same configured string, every credential written by the Go
     backend would fail to decrypt — and it would fail as an authentication tag
     mismatch, which reads like data corruption rather than like a config
     mismatch.
-
-    So: 64 hex characters decode as hex (the Go format), anything else is tried
-    as base64, and either way the result must be exactly 32 bytes.
 
     Validated at import rather than at first use, because a wrong-length key
     fails every encrypt and decrypt — discovering that when somebody first
@@ -318,19 +318,15 @@ def _encryption_key(raw: str) -> bytes:
     """
     if not raw:
         return b""
-    if _HEX64.match(raw):
-        return bytes.fromhex(raw)
+    # Imported here, not at module scope: this module executes before the app
+    # registry does, and the target is deliberately free of Django imports.
+    from cortex.keys.cipher import decode_secret
+
     try:
-        key = base64.b64decode(raw, validate=True)
-    except Exception:
-        _errors.append(
-            "LLM_KEY_ENCRYPTION_SECRET must be 64 hex characters or base64 decoding to 32 bytes"
-        )
+        return decode_secret(raw)
+    except ValueError as exc:
+        _errors.append(f"LLM_KEY_ENCRYPTION_SECRET {exc}")
         return b""
-    if len(key) != 32:
-        _errors.append(f"LLM_KEY_ENCRYPTION_SECRET must decode to exactly 32 bytes, got {len(key)}")
-        return b""
-    return key
 
 
 LLM_KEY_ENCRYPTION_SECRET = _encryption_key(env("LLM_KEY_ENCRYPTION_SECRET"))

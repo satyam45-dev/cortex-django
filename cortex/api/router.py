@@ -21,18 +21,38 @@ from typing import Any
 
 from django.http import Http404, HttpRequest, HttpResponse
 from ninja import NinjaAPI
-from ninja.errors import ValidationError
+from ninja.errors import AuthenticationError, ValidationError
 
+from cortex.api.auth import CortexAuth
 from cortex.api.errors import ApiError
 
 logger = logging.getLogger(__name__)
 
-api = NinjaAPI(urls_namespace="api", docs_url=None, openapi_url=None, title="Cortex")
+api = NinjaAPI(
+    urls_namespace="api",
+    docs_url=None,
+    openapi_url=None,
+    title="Cortex",
+    auth=CortexAuth(),
+)
 
 
 @api.exception_handler(ApiError)
 def handle_api_error(request: HttpRequest, exc: ApiError) -> HttpResponse:
-    return api.create_response(request, {"error": exc.message, **exc.extra}, status=exc.status)
+    response = api.create_response(request, {"error": exc.message, **exc.extra}, status=exc.status)
+    for name, value in exc.headers.items():
+        response.headers[name] = value
+    return response
+
+
+@api.exception_handler(AuthenticationError)
+def handle_unauthenticated(request: HttpRequest, exc: AuthenticationError) -> HttpResponse:
+    """Ninja's default body is `{"detail": ...}`, which no client path reads.
+
+    One message for every cause — no session, an unknown one, a wrong bearer —
+    because telling a caller which of those it was is free help.
+    """
+    return api.create_response(request, {"error": "unauthorized"}, status=401)
 
 
 @api.exception_handler(ValidationError)

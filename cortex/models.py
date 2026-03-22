@@ -301,6 +301,9 @@ class IndexJob(models.Model):
 
     source = models.TextField(primary_key=True)
     finished_at = models.DateTimeField(null=True)
+    # A short-lived lease, and the Celery replacement for River's UniqueOpts:
+    # enqueueing beside a running crawl must be a no-op, not a second crawl.
+    locked_until = models.DateTimeField(null=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

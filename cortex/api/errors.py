@@ -17,14 +17,22 @@ class ApiError(Exception):
     """An error with an HTTP status and a message safe to show a user.
 
     `extra` carries the few fields that ride alongside `error` — today only
-    `retry_after_seconds` on the Sources cooldown 429.
+    `retry_after_seconds` on the Sources cooldown 429 — and `headers` the few
+    that ride on the response itself, today only its `Retry-After`.
     """
 
-    def __init__(self, status: int, message: str, extra: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        status: int,
+        message: str,
+        extra: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(message)
         self.status = status
         self.message = message
         self.extra = extra or {}
+        self.headers = headers or {}
 
 
 class BadRequest(ApiError):

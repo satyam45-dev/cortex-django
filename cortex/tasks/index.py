@@ -8,9 +8,11 @@ therefore be tested with a fake source and a counting embedder.
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from typing import Any
 
 from celery import shared_task
+from django.db import transaction
 from django.utils import timezone
 
 from cortex.models import IndexJob
@@ -19,6 +21,10 @@ from cortex.rag.indexer import UnknownSourceError
 from cortex.tasks.names import INDEX_SOURCE_QUEUE, INDEX_SOURCE_TASK
 
 logger = logging.getLogger(__name__)
+
+# How long one crawl may hold its source. A lease rather than a held row lock,
+# because a crawl runs for minutes and a killed worker must not wedge the source.
+CRAWL_LEASE = timedelta(minutes=30)
 
 
 @shared_task(name=INDEX_SOURCE_TASK, queue=INDEX_SOURCE_QUEUE, bind=True, max_retries=5)
@@ -42,6 +48,14 @@ def index_source(self: Any, source: str) -> None:
         logger.error("index job skipped: no sources configured", extra={"source": source})
         return
 
+    # River had UniqueOpts; Celery has no equivalent, so the dedupe is explicit
+    # and lives here rather than at the enqueue. A named divergence.
+    if not claim(source):
+        logger.info(
+            "index job skipped: a crawl of this source is running", extra={"source": source}
+        )
+        return
+
     try:
         stats = indexer.index_source(source)
     except UnknownSourceError:
@@ -49,6 +63,8 @@ def index_source(self: Any, source: str) -> None:
         # otherwise the task spends its whole budget re-deriving the same answer.
         logger.exception("index job cancelled: unknown source", extra={"source": source})
         return
+    finally:
+        release(source)
 
     record_finished(source)
     logger.info(
@@ -61,6 +77,32 @@ def index_source(self: Any, source: str) -> None:
             "chunks": stats.chunks,
         },
     )
+
+
+def claim(source: str) -> bool:
+    """Take this source's crawl lease, or report that one is already held.
+
+    The row is locked only for the length of the claim, never for the crawl: a
+    transaction held open for minutes would pin a connection and block the
+    finish stamp.
+    """
+    now = timezone.now()
+    with transaction.atomic():
+        held = (
+            IndexJob.objects.select_for_update()
+            .filter(source=source, locked_until__gt=now)
+            .exists()
+        )
+        if held:
+            return False
+        IndexJob.objects.update_or_create(
+            source=source, defaults={"locked_until": now + CRAWL_LEASE}
+        )
+    return True
+
+
+def release(source: str) -> None:
+    IndexJob.objects.filter(source=source).update(locked_until=None)
 
 
 def record_finished(source: str) -> None:

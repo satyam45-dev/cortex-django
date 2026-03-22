@@ -36,6 +36,22 @@ def build_indexer() -> Indexer | None:
     )
 
 
+def demo_source_names() -> list[str]:
+    """The sources this deployment indexes, which is also the demo workspace's
+    source list — the index is a crawl of exactly that workspace.
+
+    Read from the configured flags rather than by constructing every client: the
+    API asks this on ordinary requests, and building a Gmail client reads a token
+    off disk.
+    """
+    configured = {
+        "jira": bool(settings.DEMO_JIRA),
+        "notion": bool(settings.DEMO_NOTION),
+        "gmail": bool(settings.DEMO_GMAIL),
+    }
+    return sorted(name for name, present in configured.items() if present)
+
+
 def build_sources() -> list[DocumentSource]:
     """The crawlable demo systems, imported lazily so a process that never
     indexes does not pull every upstream client into its import graph."""

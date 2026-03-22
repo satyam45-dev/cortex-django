@@ -75,10 +75,30 @@ class Stream:
                 await self.task
 
 
-async def open_stream(path: str, headers: dict[str, str] | None = None) -> Stream:
+def _session_cookie(email: str) -> str:
+    """A session cookie header for the user the stream should act as. The auth
+    callable reads the same session store the sign-in endpoint writes."""
+    from importlib import import_module
+
+    from django.conf import settings
+
+    from cortex.auth import SESSION_USER_KEY
+
+    owner, _ = User.objects.get_or_create(email=email or str(settings.DEV_USER_EMAIL))
+    engine = import_module(str(settings.SESSION_ENGINE))
+    store = engine.SessionStore()
+    store[SESSION_USER_KEY] = str(owner.id)
+    store.save()
+    return f"{settings.SESSION_COOKIE_NAME}={store.session_key}"
+
+
+async def open_stream(
+    path: str, headers: dict[str, str] | None = None, *, email: str = ""
+) -> Stream:
     from config.asgi import application
 
-    raw = [(b"host", b"localhost")]
+    cookie = await sync_to_async(_session_cookie)(email)
+    raw = [(b"host", b"localhost"), (b"cookie", cookie.encode())]
     raw += [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()]
     scope: dict[str, Any] = {
         "type": "http",

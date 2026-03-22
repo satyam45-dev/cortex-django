@@ -24,9 +24,16 @@ from django.http import HttpRequest
 from ninja import Schema, Status
 
 from cortex.api.auth import current_user
-from cortex.api.errors import BadRequest, NotFound, PayloadTooLarge, UnsupportedMediaType
+from cortex.api.errors import (
+    BadRequest,
+    Conflict,
+    NotFound,
+    PayloadTooLarge,
+    UnsupportedMediaType,
+)
 from cortex.api.router import api
-from cortex.models import AgentRun, Conversation, Message
+from cortex.connections import build_connection_service
+from cortex.models import AgentRun, Conversation, Message, UserLLMKey
 from cortex.tasks import get_enqueuer
 
 logger = logging.getLogger(__name__)
@@ -69,13 +76,31 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
     enqueuer = get_enqueuer()
 
     with transaction.atomic():
+        # Bring-your-own-key, checked before anything is created. A run without a
+        # stored key would otherwise only fail in the worker, after a row and a
+        # task exist; the worker still decrypts at execution time, so this is the
+        # fail-fast rather than the source of truth.
+        #
+        # The body string is load-bearing: the client routes on it to
+        # /settings?reason=llm_key_required, so it is exactly that — no
+        # punctuation, no capitalisation.
+        if not UserLLMKey.objects.filter(user_id=user.id).exists():
+            raise Conflict("llm_key_required")
+
+        # The same fail-fast for sources. An account that has connected nothing,
+        # on a deployment with no demo workspace or without asking for it, has
+        # nothing to search — so it gets routed to Connections rather than a run
+        # row that exists only to fail. The string is routed on, like the one above.
+        if not build_connection_service().has_sources(user.id):
+            raise Conflict("no_sources_connected")
+
         if conversation_id is None:
-            conversation = Conversation.objects.create(user=user, title=_title(message))
+            conversation = Conversation.objects.create(user_id=user.id, title=_title(message))
         else:
             # Ownership belongs in the queryset: fetch-then-compare is one forgotten
             # line away from an IDOR.
             try:
-                conversation = Conversation.objects.get(id=conversation_id, user=user)
+                conversation = Conversation.objects.get(id=conversation_id, user_id=user.id)
             except Conversation.DoesNotExist as exc:
                 raise NotFound("conversation not found") from exc
 
