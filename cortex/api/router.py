@@ -39,7 +39,10 @@ api = NinjaAPI(
 
 @api.exception_handler(ApiError)
 def handle_api_error(request: HttpRequest, exc: ApiError) -> HttpResponse:
-    return api.create_response(request, {"error": exc.message, **exc.extra}, status=exc.status)
+    response = api.create_response(request, {"error": exc.message, **exc.extra}, status=exc.status)
+    for name, value in exc.headers.items():
+        response.headers[name] = value
+    return response
 
 
 @api.exception_handler(AuthenticationError)

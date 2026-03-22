@@ -100,7 +100,16 @@ class RecordingEnqueuer:
         self.resume_runs.append(run_id)
 
     def newest_finalized_index_job(self) -> datetime | None:
-        return None
+        """The real query, not a stub: this is a database read rather than a
+        broker call, and the refresh cooldown is asserted through it."""
+        from cortex.models import IndexJob
+
+        return (
+            IndexJob.objects.filter(finished_at__isnull=False)
+            .order_by("-finished_at")
+            .values_list("finished_at", flat=True)
+            .first()
+        )
 
 
 class ExplodingEnqueuer(RecordingEnqueuer):
