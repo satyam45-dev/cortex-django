@@ -12,6 +12,7 @@ tools and has no import path to anything here.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
@@ -39,6 +40,15 @@ class Writer(Protocol):
         """Perform the write from the HUMAN-APPROVED final payload, which may
         differ from what the agent proposed."""
         ...
+
+
+def quoted(value: str) -> str:
+    """Render a value in double quotes for approval copy.
+
+    Python's !r would emit single quotes; the Go backend's %q emits double ones,
+    and these summaries cross the wire in a contract both must match.
+    """
+    return json.dumps(value)
 
 
 def proposed_observation(summary: str) -> str:
