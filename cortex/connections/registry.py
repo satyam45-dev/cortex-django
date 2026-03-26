@@ -13,6 +13,10 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
+import httpx
+from django.conf import settings
+
+from cortex.actions import ActionRegistry
 from cortex.agent.orchestrator import NoUsableSources
 from cortex.agent.prompt import MODE_DEMO, MODE_USER, Sources
 from cortex.connections.gmail import build_client, build_token_source
@@ -29,19 +33,26 @@ from cortex.connections.service import (
     NoConnectionError,
     NotionCredentials,
     build_connection_service,
+    gmail_can_send,
     mode,
     validate_jira_base_url,
 )
+from cortex.connections.writes import SourceClients, WritesUnavailable
 from cortex.keys.cipher import UnusableCredentials
 from cortex.tools import Registry, Tool
 from cortex.tools.gmail import OAuthError, Token
-from cortex.tools.gmail import new_tools as gmail_tools
 from cortex.tools.jira import JiraClient
-from cortex.tools.jira import new_tools as jira_tools
 from cortex.tools.notion import NotionClient
-from cortex.tools.notion import new_tools as notion_tools
+from cortex.tools.write import Writer
 
 logger = logging.getLogger(__name__)
+
+# The readiness check is a live call with a person waiting on it.
+READINESS_TIMEOUT = 15.0
+READINESS_MAX_RETRIES = 1
+READINESS_RETRY_DELAY = 1.0
+# Negative disables pacing between requests.
+READINESS_MIN_INTERVAL = -1.0
 
 UNDECRYPTABLE = "stored credentials could not be decrypted — reconnect the source"
 
@@ -90,7 +101,7 @@ class RegistryBuilder:
             built = self._build_source(user_id, info)
             if built is None:
                 continue
-            tools.extend(built)
+            tools.extend(built.tools())
             connected.append(info.source)
 
         # The listing is ordered by source, so this already is.
@@ -102,7 +113,89 @@ class RegistryBuilder:
             )
         return registry, sources
 
-    def _build_source(self, user_id: UUID, info: Info) -> list[Tool] | None:
+    def writers_for_user(self, user_id: UUID) -> ActionRegistry:
+        """The executors for one user's approved writes.
+
+        An empty registry rather than an error when nothing is write-enabled: an
+        approval whose capability has since been switched off is a failed action
+        with a clear reason, not a task that retries forever.
+        """
+        infos = self._service.list(user_id)
+        if mode(len(infos), self._service.use_demo(user_id)) == MODE_DEMO:
+            # A user on the demo workspace has no connections of their own to
+            # execute against, and the demo credentials are not theirs to write
+            # with.
+            return ActionRegistry()
+
+        writers: list[Writer] = []
+        for info in infos:
+            if info.status == STATUS_ERROR or not info.writes_enabled:
+                continue
+            built = self._build_source(user_id, info)
+            if built is None:
+                continue
+            writers.extend(built.writers())
+        return ActionRegistry(*writers)
+
+    def check_write_readiness(self, user_id: UUID, source: str) -> None:
+        """Whether writes can be enabled for one source, so a user is never told
+        writes are on for a credential that cannot perform them.
+
+        What "ready" means differs per source and the differences are not
+        arbitrary: a Jira token carries whatever its account can do but the
+        account may lack permission on the site (checkable, so checked); a Gmail
+        token must carry the send scope, which only re-consent can add; Notion
+        exposes no endpoint reporting an integration's capabilities at all.
+        """
+        if not any(info.source == source for info in self._service.list(user_id)):
+            raise NoConnectionError("connections: no connection on file")
+
+        if source == SOURCE_JIRA:
+            jira = self._service.load(user_id, SOURCE_JIRA, JiraCredentials)
+            try:
+                base_url = validate_jira_base_url(jira.base_url)
+            except ValueError as exc:
+                raise WritesUnavailable(str(exc)) from exc
+            # Paced like the paste flow rather than like a run: a person is
+            # watching a toggle, so it gets one more attempt and then an answer.
+            client = JiraClient(
+                base_url=base_url,
+                email=jira.email,
+                api_token=jira.api_token,
+                http_client=httpx.Client(timeout=READINESS_TIMEOUT),
+                max_retries=READINESS_MAX_RETRIES,
+                min_interval=READINESS_MIN_INTERVAL,
+                max_retry_delay=READINESS_RETRY_DELAY,
+            )
+            # A transport failure propagates: unreachable right now is not the
+            # same as unauthorized, and the handler answers "try again".
+            missing = client.missing_write_permissions()
+            if missing:
+                raise WritesUnavailable(
+                    "this Jira account is missing the permissions Cortex would need "
+                    f"({', '.join(missing)}). Ask a site admin to grant them, then try again"
+                )
+            return
+
+        if source == SOURCE_GMAIL:
+            gmail = self._service.load(user_id, SOURCE_GMAIL, GmailCredentials)
+            if not gmail_can_send(gmail):
+                raise WritesUnavailable(
+                    "sending mail needs permission this connection was not given. Reconnect Gmail "
+                    "to grant it — Google will ask you specifically about sending mail on your "
+                    "behalf"
+                )
+            return
+
+        if source == SOURCE_NOTION:
+            # Nothing to check: Notion reports no capabilities, and attempting a
+            # real write to find out would be the exact unattended side effect
+            # the approval gate exists to prevent.
+            return
+
+        raise WritesUnavailable(f"unknown source {source!r}")
+
+    def _build_source(self, user_id: UUID, info: Info) -> SourceClients | None:
         """One connection's tools, or None when it is permanently broken.
 
         Failures are classified three ways: permanent (marked and dropped, never
@@ -111,11 +204,11 @@ class RegistryBuilder:
         """
         try:
             if info.source == SOURCE_JIRA:
-                return self._jira(user_id)
+                return self._jira(user_id, info)
             if info.source == SOURCE_NOTION:
-                return self._notion(user_id)
+                return self._notion(user_id, info)
             if info.source == SOURCE_GMAIL:
-                return self._gmail(user_id)
+                return self._gmail(user_id, info)
             raise _Broken(f"unknown source {info.source!r}")
         except _Vanished:
             return None
@@ -127,7 +220,7 @@ class RegistryBuilder:
             self._service.mark_error(user_id, info.source, str(exc))
             return None
 
-    def _jira(self, user_id: UUID) -> list[Tool]:
+    def _jira(self, user_id: UUID, info: Info) -> SourceClients:
         credentials = self._load(user_id, SOURCE_JIRA, JiraCredentials)
         try:
             # Re-vetted at construction, not only at paste time, so a stored URL
@@ -140,17 +233,19 @@ class RegistryBuilder:
             )
         except ValueError as exc:
             raise _Broken(str(exc)) from exc
-        return list(jira_tools(client))
+        return SourceClients(source=SOURCE_JIRA, client=client, writes_enabled=info.writes_enabled)
 
-    def _notion(self, user_id: UUID) -> list[Tool]:
+    def _notion(self, user_id: UUID, info: Info) -> SourceClients:
         credentials = self._load(user_id, SOURCE_NOTION, NotionCredentials)
         try:
             client = NotionClient(token=credentials.token)
         except ValueError as exc:
             raise _Broken(str(exc)) from exc
-        return list(notion_tools(client))
+        return SourceClients(
+            source=SOURCE_NOTION, client=client, writes_enabled=info.writes_enabled
+        )
 
-    def _gmail(self, user_id: UUID) -> list[Tool]:
+    def _gmail(self, user_id: UUID, info: Info) -> SourceClients:
         credentials = self._load(user_id, SOURCE_GMAIL, GmailCredentials)
         try:
             source = build_token_source(Token(refresh_token=credentials.refresh_token))
@@ -166,7 +261,15 @@ class RegistryBuilder:
                 raise
             # Carries Google's code and description, never the token.
             raise _Broken(str(exc)) from exc
-        return list(gmail_tools(build_client(source)))
+        # Reduced here rather than trusted from the column: a token that never
+        # got the send scope cannot send, whatever the flag says.
+        return SourceClients(
+            source=SOURCE_GMAIL,
+            client=build_client(source),
+            gmail_sender=info.identity.get("email", ""),
+            writes_enabled=info.writes_enabled and gmail_can_send(credentials),
+            allowed_domains=tuple(settings.GMAIL_SEND_ALLOWED_DOMAINS),
+        )
 
     def _load[C: (JiraCredentials, NotionCredentials, GmailCredentials)](
         self, user_id: UUID, source: str, cls: type[C]
