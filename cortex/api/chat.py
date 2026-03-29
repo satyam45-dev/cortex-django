@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -21,10 +22,12 @@ from django.conf import settings
 from django.core.exceptions import RequestDataTooBig
 from django.db import transaction
 from django.http import HttpRequest
+from django.utils import timezone
 from ninja import Schema, Status
 
 from cortex.api.auth import current_user
 from cortex.api.errors import (
+    ApiError,
     BadRequest,
     Conflict,
     NotFound,
@@ -93,6 +96,24 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
         # row that exists only to fail. The string is routed on, like the one above.
         if not build_connection_service().has_sources(user.id):
             raise Conflict("no_sources_connected")
+
+        # The LLM spend is the user's own key, but every run also consumes the
+        # SERVER's Jira, Notion and Gmail quotas. The count is not serialisable
+        # with the insert, so two concurrent requests can both pass at N-1 —
+        # acceptable for a courtesy limit, and MAX_ITERATIONS bounds the hard
+        # costs per run anyway. Saying that openly beats implying a guarantee
+        # the query does not give.
+        if settings.RUNS_PER_USER_PER_HOUR > 0:
+            recent = AgentRun.objects.filter(
+                conversation__user_id=user.id,
+                created_at__gt=timezone.now() - timedelta(hours=1),
+            ).count()
+            if recent >= settings.RUNS_PER_USER_PER_HOUR:
+                raise ApiError(
+                    429,
+                    f"run limit reached ({settings.RUNS_PER_USER_PER_HOUR} per hour) — "
+                    "try again later",
+                )
 
         if conversation_id is None:
             conversation = Conversation.objects.create(user_id=user.id, title=_title(message))

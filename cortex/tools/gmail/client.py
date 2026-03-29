@@ -20,7 +20,7 @@ import httpx
 from cortex.tools.base import InvalidArgumentError
 from cortex.tools.gmail.mime import Message
 from cortex.tools.gmail.oauth import TokenProvider
-from cortex.tools.transport import Client, TransportError, permanent_status
+from cortex.tools.transport import Client, TransportError, permanent_status, redact_urls
 
 logger = logging.getLogger(__name__)
 
@@ -54,10 +54,12 @@ class GmailAPIError(Exception):
         self.status_code = status_code
         self.status = status
         self.message = message
+        # Redacted because Google's message can echo the request back, and this
+        # text is persisted and shown.
         if status and message:
-            rendered = f"gmail: HTTP {status_code} ({status}): {message}"
+            rendered = f"gmail: HTTP {status_code} ({status}): {redact_urls(message)}"
         elif message:
-            rendered = f"gmail: HTTP {status_code}: {message}"
+            rendered = f"gmail: HTTP {status_code}: {redact_urls(message)}"
         else:
             rendered = f"gmail: HTTP {status_code}"
         super().__init__(rendered)

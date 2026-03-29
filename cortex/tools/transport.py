@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -49,6 +50,24 @@ def permanent_status(status: int) -> bool:
     return status < 500 and status != 429
 
 
+# Matches any absolute URL, however it is spelled.
+_URL_IN_TEXT = re.compile(r"\bhttps?://\S+", re.IGNORECASE)
+
+URL_REDACTED = "[url removed]"
+
+
+def redact_urls(text: str) -> str:
+    """Strip absolute URLs out of text an upstream system supplied.
+
+    Our own errors never carry a URL, but a provider's message can echo the
+    request back — proxies and gateways do it routinely — and that text becomes
+    a tool observation, a stored event, a `tool_calls.error` row and a line in
+    the trace panel all at once. A request URL carries the host and, with a
+    query string, can carry the credential.
+    """
+    return _URL_IN_TEXT.sub(URL_REDACTED, text)
+
+
 class TransportError(Exception):
     """A transport-level failure, carrying only the service and the category.
 
@@ -75,7 +94,7 @@ class StatusError(Exception):
         self.body = body
         rendered = f"{service}: HTTP {status_code}"
         if body:
-            rendered += f": {body}"
+            rendered += f": {redact_urls(body)}"
         super().__init__(rendered)
 
     def permanent(self) -> bool:
