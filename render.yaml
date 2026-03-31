@@ -1,0 +1,73 @@
+# Render blueprint.
+#
+# Two services from one image. The worker is a separate service because Celery
+# needs a process that is not serving HTTP, and Render has no free instance
+# type for one — that cost is the honest price of keeping Celery, and it is
+# what a move to a Postgres-backed queue would remove.
+#
+# Postgres and Redis are external (Neon and a Redis provider with persistence):
+# Render's own free Postgres expires, and queue rows must survive the free
+# web service spinning down after 15 minutes of no traffic.
+
+services:
+  - type: web
+    name: cortex-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: oregon
+    healthCheckPath: /healthz
+    # Applied on every deploy, before the new instance takes traffic.
+    preDeployCommand: python manage.py migrate --noinput
+    envVars: &shared
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.prod
+      # Must include the Render hostname, or the health check fails and it
+      # reads as "the service never started" rather than as a rejected Host.
+      - key: DJANGO_ALLOWED_HOSTS
+        sync: false
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: CELERY_BROKER_URL
+        sync: false
+      # The frontend is on Vercel and the API is not, so the session cookie is
+      # cross-site: a Lax cookie is simply never sent on those requests, and
+      # SameSite=None requires Secure — the two move together.
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: SESSION_COOKIE_CROSS_SITE
+        value: "true"
+      # The exact Vercel origin. One origin, no wildcard: this grant is half of
+      # the CSRF defence and it only works because it is exact.
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: API_PUBLIC_URL
+        sync: false
+      # The key every stored credential is sealed with. Rotating it makes
+      # every stored connection and API key undecryptable, so it is set once
+      # and kept.
+      - key: LLM_KEY_ENCRYPTION_SECRET
+        sync: false
+      - key: AUTH_API_TOKEN
+        generateValue: true
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+
+  - type: worker
+    name: cortex-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    # Render has no free worker plan; this is the one paid line in the file.
+    plan: starter
+    region: oregon
+    # -B runs the beat schedule in the same process: the expiry sweep and the
+    # pending-run reaper are hourly and per-minute jobs, and a third service to
+    # hold a clock is not worth its price.
+    dockerCommand: celery -A config worker -B -l info -Q agent_runs,index_source,write_actions
+    envVars: *shared
