@@ -13,9 +13,11 @@ from cortex.api.router import api
 # Importing these registers their routes; listed here so the router does
 # not import its own callers.
 from cortex.api import (  # noqa: F401  isort:skip
+    actions,
     admin,
     authviews,
     chat,
+    connection_writes,
     connections,
     connections_gmail,
     conversations,

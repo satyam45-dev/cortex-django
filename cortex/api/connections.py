@@ -84,7 +84,7 @@ class ConnectionsInfo(Schema):
 
 @api.get("/connections", response={200: ConnectionsInfo}, exclude_none=True, url_name="connections")
 def get_connections(request: HttpRequest) -> ConnectionsInfo:
-    return _overview(request)
+    return connections_overview(request)
 
 
 @api.put(
@@ -104,7 +104,7 @@ def put_connections_mode(request: HttpRequest) -> ConnectionsInfo:
     payload = decode_json(request)
     service = build_connection_service()
     service.set_use_demo(user.id, payload.get("use_demo_workspace") is True)
-    return _overview(request, service)
+    return connections_overview(request, service)
 
 
 @api.put(
@@ -216,7 +216,9 @@ def delete_connection(request: HttpRequest, source: str) -> HttpResponse:
     return HttpResponse(status=204)
 
 
-def _overview(request: HttpRequest, service: ConnectionService | None = None) -> ConnectionsInfo:
+def connections_overview(
+    request: HttpRequest, service: ConnectionService | None = None
+) -> ConnectionsInfo:
     user = current_user(request)
     service = service or build_connection_service()
     infos = service.list(user.id)

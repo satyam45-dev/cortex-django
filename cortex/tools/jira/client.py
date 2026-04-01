@@ -21,7 +21,7 @@ from urllib.parse import quote
 import httpx
 
 from cortex.tools.base import InvalidArgumentError
-from cortex.tools.transport import Client, permanent_status
+from cortex.tools.transport import Client, permanent_status, redact_urls
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,9 @@ class JiraAPIError(Exception):
         self.messages: list[str] = list(messages or [])
         rendered = f"jira: HTTP {status_code}"
         if self.messages:
-            rendered = f"{rendered}: {'; '.join(self.messages)}"
+            # Redacted because Jira's message can echo the request back, and
+            # this text is persisted and shown.
+            rendered = f"{rendered}: {redact_urls('; '.join(self.messages))}"
         super().__init__(rendered)
 
     def not_found(self) -> bool:

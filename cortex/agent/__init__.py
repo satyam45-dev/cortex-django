@@ -5,6 +5,7 @@ from cortex.agent.orchestrator import (
     NO_USABLE_SOURCES_REASON,
     LLMKeyUnavailable,
     NoUsableSources,
+    resume_agent,
     run_agent,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "NO_USABLE_SOURCES_REASON",
     "LLMKeyUnavailable",
     "NoUsableSources",
+    "resume_agent",
     "run_agent",
 ]

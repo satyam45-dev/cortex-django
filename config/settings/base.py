@@ -189,7 +189,12 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
 # Explicit, not autodiscovered: cortex.tasks.__init__ is deliberately
 # Celery-free, so autodiscovery would import it and find no tasks.
-CELERY_IMPORTS = ("cortex.tasks.runs", "cortex.tasks.index")
+CELERY_IMPORTS = (
+    "cortex.tasks.runs",
+    "cortex.tasks.index",
+    "cortex.tasks.writes",
+    "cortex.tasks.expire",
+)
 
 # In-process with the worker (-B) rather than a second service: the host
 # charges per service and a once-a-minute sweep does not justify one.
@@ -198,12 +203,25 @@ CELERY_BEAT_SCHEDULE = {
         "task": "cortex.reap_pending_runs",
         "schedule": 60.0,
         "options": {"queue": "agent_runs"},
-    }
+    },
+    # Hourly, against a limit measured in hours: the sweep exists to unstick
+    # runs nobody answered, not to make a stale proposal unexecutable — the
+    # approve query already refuses one in the same predicate as the status.
+    "expire-actions": {
+        "task": "cortex.expire_actions",
+        "schedule": 3600.0,
+        "options": {"queue": "write_actions"},
+    },
 }
 
 # How long a run may sit pending before the sweep fails it. Needed because
 # the enqueue is a second write: a crash between the two strands the run.
 PENDING_RUN_TIMEOUT = env_duration("PENDING_RUN_TIMEOUT", timedelta(minutes=5))
+
+# How long an approved write may sit unexecuted before the sweep re-queues it.
+# Needed for the same reason: the execution enqueue is a second write, and a
+# crash between the two leaves an approval nothing will ever carry out.
+APPROVED_REENQUEUE_AFTER = env_duration("APPROVED_REENQUEUE_AFTER", timedelta(minutes=5))
 
 # --------------------------------------------------------------------- llm --
 

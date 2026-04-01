@@ -22,7 +22,7 @@ import httpx
 from cortex.tools.base import InvalidArgumentError
 from cortex.tools.notion.blocks import Block, RichText, as_text, block_from_json, flatten_plain
 from cortex.tools.transport import Client as Transport
-from cortex.tools.transport import permanent_status
+from cortex.tools.transport import permanent_status, redact_urls
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +71,9 @@ class NotionAPIError(Exception):
         if self.code:
             rendered += f" ({self.code})"
         if self.message:
-            rendered += f": {self.message}"
+            # Redacted because Notion's message can echo the request back, and
+            # this text is persisted and shown.
+            rendered += f": {redact_urls(self.message)}"
         if self.not_found():
             rendered += (
                 " — for an integration token this usually means the page exists but has "

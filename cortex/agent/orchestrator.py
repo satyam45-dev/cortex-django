@@ -19,7 +19,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, field
@@ -32,6 +32,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from cortex import llm
+from cortex.actions import UNSETTLED_STATUSES
 from cortex.agent.citations import (
     CITATION_SCHEMA,
     MAX_EVIDENCE_IN_PROMPT,
@@ -49,25 +50,35 @@ from cortex.agent.citations import (
 from cortex.agent.events import (
     ANSWER,
     CITATIONS,
+    CONTEXT_COMPACTION,
     LLM_CALL,
     PURPOSE_AGENT_LOOP,
     PURPOSE_ANSWER_CITATIONS,
     PURPOSE_COMPLETENESS_CHECK,
+    PURPOSE_CONTEXT_COMPACTION,
     PURPOSE_FINAL_ANSWER,
+    PURPOSE_RESUME,
     PURPOSE_TOOL_OUTPUT_SUMMARY,
     RUN_FAILED,
     RUN_FINISHED,
+    RUN_PAUSED,
+    RUN_RESUMED,
     RUN_STARTED,
     TOOL_CALL_FINISHED,
     TOOL_CALL_STARTED,
     AnswerPayload,
     CitationsPayload,
+    ContextCompactionEntry,
+    ContextCompactionPayload,
     EventCitation,
     EventEvidence,
     EventMessage,
     LLMCallPayload,
+    PausedAction,
     RunFailedPayload,
     RunFinishedPayload,
+    RunPausedPayload,
+    RunResumedPayload,
     RunStartedPayload,
     SourcesPayload,
     ToolCallFinishedPayload,
@@ -85,8 +96,15 @@ from cortex.agent.prompt import (
     Sources,
     build_system_prompt,
 )
+from cortex.agent.proposals import (
+    RUN_STATUS_AWAITING_APPROVAL,
+    ProposalOutcome,
+    record_proposal,
+)
+from cortex.agent.resume import decisions_to_report
+from cortex.agent.transcript import reconstruct_transcript, replay_progress
 from cortex.llm import Provider, build_provider, safe_error_message
-from cortex.models import AgentRun, Conversation, Evidence, Message
+from cortex.models import AgentAction, AgentRun, Conversation, Evidence, Message, RunEvent
 from cortex.models import Citation as CitationRow
 from cortex.tools import (
     EvidenceItem,
@@ -121,6 +139,21 @@ MAX_SUMMARIZER_INPUT_CHARS = 120000
 # `running` is admitted so a task retried after a killed worker can pick its run
 # back up. Anything terminal matches nothing, so a run cannot answer twice.
 CLAIMABLE_STATUSES = ("pending", "running")
+# The same reasoning for a resume: a resume task retried after its worker was
+# killed must pick the run back up.
+RESUMABLE_STATUSES = (RUN_STATUS_AWAITING_APPROVAL, "running")
+
+# The context guard. ~4 characters per token is the usual rule of thumb.
+ESTIMATE_CHARS_PER_TOKEN = 4
+# Four because one iteration commonly issues two or three calls, so this keeps
+# at least the whole most recent iteration verbatim.
+KEEP_RECENT_TOOL_MESSAGES = 4
+# Paying a utility-model call to shrink a few hundred characters saves nothing.
+COMPACT_MIN_CHARS = 1000
+# Compact to 90% of the budget, so the next iteration's observations do not
+# immediately re-trigger another paid pass.
+COMPACT_HEADROOM_DIVISOR = 10
+COMPACT_FALLBACK_CHARS = 1000
 
 OUTAGE_MESSAGE = (
     "agent: external sources unreachable: {failures} consecutive tool failures "
@@ -162,6 +195,17 @@ LLM_KEY_REQUIRED_REASON = "llm key required — add your API key in Settings"
 NO_USABLE_SOURCES_REASON = (
     "your connected sources need attention — reconnect them on the Connections page"
 )
+
+
+class RunPaused(Exception):
+    """The loop stopped to wait for a human, rather than because anything went
+    wrong.
+
+    A sentinel rather than a bool return because it has to travel out through
+    the same path as a real failure without being mistaken for one: pausing must
+    not mark the run failed, and must let the Celery task succeed so the worker
+    is released.
+    """
 
 
 class ToolTimeoutError(Exception):
@@ -208,6 +252,20 @@ def fence_untrusted(tool_name: str, content: str) -> str:
     follow the trail it finds there. Only successes are fenced: an error
     observation is text we wrote."""
     return fence("tool_result", f' tool="{tool_name}"', "untrusted", content)
+
+
+def fence_system(tool_name: str, content: str) -> str:
+    """Fence an observation Cortex generated itself.
+
+    A write tool's observation is the one tool result that is NOT third-party
+    text: it is this system telling the model a proposal was recorded and the
+    run is about to pause. Labelling that "untrusted" alongside a vendor's email
+    would be actively harmful — the model is instructed to treat untrusted
+    content as evidence never to be obeyed, and the whole value of this
+    observation is that the model DOES act on it and stops. So it keeps the
+    fence and declares its provenance honestly.
+    """
+    return fence("tool_result", f' tool="{tool_name}"', "cortex", content)
 
 
 @dataclass
@@ -265,6 +323,22 @@ class RunState:
     tool_calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    # Writes proposed during the CURRENT iteration. A non-empty list at the end
+    # of an iteration body is what pauses the run — collected per iteration
+    # rather than acted on per call, because "reply to her and file a ticket" is
+    # one request and pausing after the first would hide the second from the
+    # person deciding.
+    pending: list[PausedAction] = field(default_factory=list)
+    # Action ids whose decision an earlier resume already fed back, recovered
+    # from the run's own events. It stops a second resume telling the model
+    # twice about the same approval.
+    reported: set[UUID] = field(default_factory=set)
+    # The decision turn a resumed run opens with, threaded through `_generate`
+    # like every other injected turn so it lands in that call's event payload.
+    resume_injection: list[llm.Message] = field(default_factory=list)
+    # Which tool messages the context guard has already rewritten, so repeated
+    # passes touch disjoint, newer messages instead of summarizing a summary.
+    compacted: dict[str, bool] = field(default_factory=dict)
 
     def llm(self) -> Provider:
         """The provider this run bills to. A None here is a wiring mistake
@@ -272,6 +346,20 @@ class RunState:
         if self.provider is None:
             raise RuntimeError("agent: run reached the loop with no provider")
         return self.provider
+
+
+@dataclass
+class RunEnvironment:
+    """A run's owner and tool set, resolved identically for a first execution
+    and for a resume."""
+
+    owner_id: UUID
+    registry: Registry
+    sources: Sources
+    # Set when the owner has connections and every one of them is broken. The
+    # run is still claimed and then failed honestly, so its trace records what
+    # was attempted.
+    unusable: NoUsableSources | None = None
 
 
 class Orchestrator:
@@ -290,6 +378,7 @@ class Orchestrator:
         max_iterations: int = 0,
         tool_timeout: float = 0.0,
         max_tool_content_chars: int = 0,
+        context_token_budget: int = 0,
         llm_timeout: float = 0.0,
         now: Any = None,
     ) -> None:
@@ -312,6 +401,7 @@ class Orchestrator:
         self._max_iterations = max_iterations or int(settings.MAX_ITERATIONS)
         self._tool_timeout = tool_timeout or DEFAULT_TOOL_TIMEOUT
         self._max_tool_content_chars = max_tool_content_chars or DEFAULT_MAX_TOOL_CONTENT_CHARS
+        self._context_token_budget = context_token_budget or int(settings.CONTEXT_TOKEN_BUDGET)
         self._llm_timeout = llm_timeout or LLM_TIMEOUT
         self._now = now or timezone.now
         self._elapsed_from = time.monotonic()
@@ -325,21 +415,54 @@ class Orchestrator:
         failure is written as `failed` and returns, because a retry would spend
         the money again to arrive at the same place.
         """
-        owner_id = self._resolve_owner(run_id)
-        if owner_id is None:
+        environment = self._resolve_environment(run_id)
+        if environment is None:
             logger.warning("agent: run no longer exists, skipping", extra={"run_id": str(run_id)})
             return
 
-        # Resolved before the claim: building a user's clients can involve a
-        # credential round trip, which has no business inside a held transaction.
-        registry, sources, unusable = self._resolve_registry(owner_id)
-
-        state = self._begin(run_id, owner_id, registry, sources)
+        state = self._begin(run_id, environment.owner_id, environment.registry, environment.sources)
         if state is None:
             logger.info("agent: run already finished, skipping", extra={"run_id": str(run_id)})
             return
 
-        self._drive(state, unusable)
+        self._drive(state, environment.unusable)
+
+    def resume(self, run_id: UUID) -> None:
+        """Continue a run that paused for approval, once every proposal it was
+        waiting on has been decided.
+
+        Shares `_resolve_environment` with `run()` — and it has to, because the
+        two must reach the same conclusion about the same run: a resumed run
+        whose registry was rebuilt differently would continue a conversation
+        whose tool list no longer matches the one recorded on `run_started`.
+        """
+        environment = self._resolve_environment(run_id)
+        if environment is None:
+            logger.warning("agent: run no longer exists, skipping", extra={"run_id": str(run_id)})
+            return
+
+        state = self._resume_begin(run_id, environment)
+        if state is None:
+            # Not resumable: still waiting on a decision, or already finished.
+            # Both are normal — a decision on the first of two proposals queues a
+            # resume that correctly finds work still pending.
+            return
+
+        self._drive(state, environment.unusable)
+
+    def _resolve_environment(self, run_id: UUID) -> RunEnvironment | None:
+        """Resolve a run's owner and tool registry. None when the run is gone.
+
+        Resolved before any claim: building a user's clients can involve a
+        credential round trip, which has no business inside a held transaction.
+        """
+        owner_id = self._resolve_owner(run_id)
+        if owner_id is None:
+            return None
+        registry, sources, unusable = self._resolve_registry(owner_id)
+        return RunEnvironment(
+            owner_id=owner_id, registry=registry, sources=sources, unusable=unusable
+        )
 
     def _resolve_registry(self, owner_id: UUID) -> tuple[Registry, Sources, NoUsableSources | None]:
         """This run's tools. `NoUsableSources` is carried rather than raised: the
@@ -430,6 +553,90 @@ class Orchestrator:
             )
         return state
 
+    def _resume_begin(self, run_id: UUID, environment: RunEnvironment) -> RunState | None:
+        """Claim a paused run and rebuild its loop state from `run_events`.
+
+        None when the run cannot be resumed: one of its proposals is still
+        awaiting a human, or it is not in a resumable status.
+        """
+        self._elapsed_from = time.monotonic()
+
+        with transaction.atomic():
+            # Nothing resumes while any proposal is unfinished — awaiting a
+            # decision, or approved and still being carried out. A run that
+            # proposed two writes must not restart when the first is decided,
+            # and must not restart while an approved email is still in flight:
+            # the answer would say "approved, outcome unknown" where a second's
+            # patience gets it "sent, here is the message id".
+            unsettled = AgentAction.objects.filter(
+                agent_run_id=run_id, status__in=UNSETTLED_STATUSES
+            ).count()
+            if unsettled:
+                logger.info(
+                    "agent: resume deferred, actions still unsettled",
+                    extra={"run_id": str(run_id), "unsettled": unsettled},
+                )
+                return None
+
+            claimed = AgentRun.objects.filter(id=run_id, status__in=RESUMABLE_STATUSES).update(
+                status="running"
+            )
+            if not claimed:
+                logger.info(
+                    "agent: run is not awaiting approval, skipping resume",
+                    extra={"run_id": str(run_id)},
+                )
+                return None
+
+            run = AgentRun.objects.get(id=run_id)
+            events = list(RunEvent.objects.filter(agent_run_id=run_id).order_by("seq"))
+            # A transcript that cannot be rebuilt must fail loudly: continuing
+            # from a partial conversation would have the model reason over a
+            # history it never saw, and cite evidence it was never shown.
+            system, messages = reconstruct_transcript(events)
+            progress = replay_progress(events)
+
+            state = RunState(
+                run_id=run_id,
+                conversation_id=run.conversation_id,
+                owner_id=environment.owner_id,
+                provider=self._provider,
+                registry=environment.registry,
+                sources=environment.sources,
+                started=self._now(),
+                model=run.model or self._model,
+                messages=messages,
+                system=system,
+                checked=progress.checked,
+                # The environment was reachable before the pause, so the
+                # total-outage guard starts from a clean slate rather than
+                # treating a resumed run as though nothing had ever succeeded.
+                tool_successes=progress.tool_successes,
+                iterations=progress.iterations,
+                tool_calls=progress.tool_calls,
+                input_tokens=progress.input_tokens,
+                output_tokens=progress.output_tokens,
+                reported=progress.reported,
+            )
+
+            rows = list(AgentAction.objects.filter(agent_run_id=run_id).order_by("proposed_at"))
+            decisions, injection = decisions_to_report(rows, state.reported)
+            if not decisions:
+                # Every decision has already been fed back. This is a duplicate
+                # resume; the claim cannot be released, so let the loop continue
+                # and answer from the transcript it has.
+                logger.warning(
+                    "agent: resuming with no undelivered decisions",
+                    extra={"run_id": str(run_id)},
+                )
+            state.resume_injection = injection
+            append_event(
+                run_id,
+                RUN_RESUMED,
+                RunResumedPayload(iteration=state.iterations, decisions=decisions),
+            )
+        return state
+
     def _drive(self, state: RunState, unusable: NoUsableSources | None = None) -> None:
         if unusable is not None:
             logger.error(
@@ -457,6 +664,12 @@ class Orchestrator:
 
         try:
             answer, forced = self._investigate(state)
+        except RunPaused:
+            # Not a failure: the loop stopped because it needs a person.
+            # Recording the pause and returning releases the worker, and a
+            # decision queues a fresh task that rebuilds the loop from the log.
+            self._pause(state)
+            return
         except Exception as exc:
             reason = safe_reason(exc)
             logger.error("agent: run failed", extra={"run_id": str(state.run_id), "reason": reason})
@@ -640,13 +853,32 @@ class Orchestrator:
     def _investigate(self, state: RunState) -> tuple[str, bool]:
         """Returns the answer and whether the cap forced it."""
         definitions = state.registry.definitions()
-        pending: list[llm.Message] = []
+        # A resumed run starts with the human's decisions sitting here, which is
+        # how they enter both the transcript and that call's event payload — so
+        # a later replay rebuilds a conversation in which the model WAS told.
+        pending: list[llm.Message] = list(state.resume_injection)
+        state.resume_injection = []
+        # Tracked explicitly rather than inferred from len(pending): a resume and
+        # a completeness check both open with an injected turn, and telling them
+        # apart by that alone mislabels every resumed run.
+        resuming = bool(pending)
 
         for iteration in range(state.iterations + 1, self._max_iterations + 1):
             state.iterations = iteration
-            purpose = PURPOSE_COMPLETENESS_CHECK if pending else PURPOSE_AGENT_LOOP
+            # Before the generation that would pay for an oversized transcript,
+            # not after: the observations appended at the end of the previous
+            # iteration are exactly what blow the budget.
+            self._compact_if_needed(state, iteration)
+
+            if resuming:
+                purpose = PURPOSE_RESUME
+            elif pending:
+                purpose = PURPOSE_COMPLETENESS_CHECK
+            else:
+                purpose = PURPOSE_AGENT_LOOP
             response = self._generate(state, iteration, purpose, definitions, *pending)
             pending = []
+            resuming = False
 
             if not response.tool_calls:
                 if response.text.strip():
@@ -691,8 +923,21 @@ class Orchestrator:
                         OUTAGE_MESSAGE.format(failures=state.consecutive_tool_failures)
                     )
 
+            # Every tool call of the iteration is recorded before the pause is
+            # considered, so a person deciding sees all of the writes this turn
+            # proposed rather than the first one.
+            if state.pending:
+                raise RunPaused
+
+        # The transcript is at its longest right here, so the guard gets one
+        # more look before the forced call.
+        self._compact_if_needed(state, state.iterations)
+
         # No tools attached, so it cannot keep investigating. Anything queued
         # goes FIRST: it is the state of the world, the instruction follows it.
+        # For a resumed run that had already hit the cap when it paused, that
+        # queued turn is the human's decisions — dropping them would produce an
+        # answer written as though the writes were still awaiting approval.
         closing = [*pending, llm.Message(role="user", content=FORCED_ANSWER_INSTRUCTION)]
         response = self._generate(state, state.iterations, PURPOSE_FINAL_ANSWER, [], *closing)
         if not response.text.strip():
@@ -914,12 +1159,78 @@ class Orchestrator:
         state.tool_successes += 1
         state.consecutive_tool_failures = 0
 
+        if result.proposal is not None:
+            return self._finish_proposal(state, iteration, call, result, finish)
+
         observation, outcome = self._fit_to_context(state, iteration, result)
         # Fenced here rather than at the append site, so the stored observation
         # and the replayed one are byte-identical; the cache holds the same form.
         observation = fence_untrusted(tool.name, observation)
         state.cache[cache_key] = CachedResult(observation, outcome.evidence, outcome.summary)
         return finish(observation, "ok", None, outcome)
+
+    def _finish_proposal(
+        self,
+        state: RunState,
+        iteration: int,
+        call: llm.ToolCall,
+        result: Any,
+        finish: Callable[[str, str, str | None, ToolOutcome], str],
+    ) -> str:
+        """Turn a write tool's result into an observation and, when a fresh
+        proposal was recorded, add it to the set the run will pause on.
+
+        Deliberately bypasses `_fit_to_context`: a proposal observation is a few
+        hundred characters of this system's own instruction — "nothing has
+        happened, a person is deciding, do not call this again" — and
+        summarizing that away is the one truncation that could change what the
+        model does next. It skips the dedupe cache for the same reason: the
+        answer to "what happened to this proposal?" changes when a human
+        decides, so a cached copy of the pre-decision reply is exactly the wrong
+        thing to serve.
+        """
+        proposal = result.proposal
+        outcome: ProposalOutcome = record_proposal(
+            state.run_id, state.owner_id, iteration, call.id, call.name, proposal
+        )
+
+        if outcome.refused:
+            # No row was created. Reported as an error status so the trace shows
+            # the call achieved nothing, and as an observation the model can act
+            # on rather than a failure that ends the run.
+            return finish(
+                fence_system(call.name, outcome.refused),
+                "error",
+                "write limit reached",
+                ToolOutcome(raw_length=len(outcome.refused)),
+            )
+        if outcome.settled:
+            return finish(
+                fence_system(call.name, outcome.settled),
+                "ok",
+                None,
+                ToolOutcome(raw_length=len(outcome.settled)),
+            )
+        if outcome.waiting and outcome.action_id is not None:
+            state.pending.append(
+                PausedAction(
+                    action_id=outcome.action_id,
+                    source=proposal.source,
+                    action=proposal.action,
+                    summary=proposal.summary,
+                )
+            )
+            return finish(
+                fence_system(call.name, result.content),
+                "ok",
+                None,
+                ToolOutcome(raw_length=len(result.content)),
+            )
+        # Every outcome `record_proposal` can produce is handled above. Failing
+        # loudly is the safer default for a branch whose mistake would be an
+        # investigation that pauses on a proposal that may never have been
+        # written, and never answers.
+        raise RuntimeError(f"agent: recording the {call.name} proposal produced no outcome")
 
     def _execute_with_retry(self, tool: Any, args: str) -> Any:
         """At most two attempts, each under its own fresh timeout.
@@ -1004,6 +1315,175 @@ class Orchestrator:
             f"{head}\n\n[the remaining {len(overflow)} characters of this result, "
             f"summarized]\n{summary}",
             outcome,
+        )
+
+    # ------------------------------------------------------------- pause --
+
+    def _pause(self, state: RunState) -> None:
+        """Record the pause, move the run to `awaiting_approval`, and return.
+
+        Returning normally is the whole trick behind waiting without cost: the
+        Celery task succeeds and the worker is released. No held connection, no
+        sleeping worker, no iteration budget consumed — the run's state lives
+        entirely in Postgres, and a decision arriving in a minute or in six
+        hours queues a fresh task that rebuilds the loop from the event log.
+        """
+        waiting = list(state.pending)
+        with transaction.atomic():
+            # Bounded like the terminal write-back, and for the same reason: a
+            # worker being shut down must still record the pause, or the run is
+            # left `running` with nobody driving it and no way to tell.
+            _bound_persist()
+            append_event(
+                state.run_id,
+                RUN_PAUSED,
+                RunPausedPayload(
+                    iteration=state.iterations,
+                    waiting=waiting,
+                    iterations_used=state.iterations,
+                    input_tokens=state.input_tokens,
+                    output_tokens=state.output_tokens,
+                ),
+            )
+            # finished_at stays NULL: the run is not finished, it is waiting.
+            paused = AgentRun.objects.filter(id=state.run_id, status="running").update(
+                status=RUN_STATUS_AWAITING_APPROVAL,
+                input_tokens=state.input_tokens,
+                output_tokens=state.output_tokens,
+            )
+        if not paused:
+            # The run left `running` underneath us — a concurrent failure path.
+            # The proposals stand and will expire; there is nothing to pause.
+            logger.warning(
+                "agent: run was not running when pausing", extra={"run_id": str(state.run_id)}
+            )
+            return
+        logger.info(
+            "agent: run paused for approval",
+            extra={
+                "run_id": str(state.run_id),
+                "iteration": state.iterations,
+                "actions": len(waiting),
+            },
+        )
+
+    # -------------------------------------------------------- compaction --
+
+    def _compact_if_needed(self, state: RunState, iteration: int) -> None:
+        """Bring the transcript back under the context token budget by replacing
+        the oldest tool observations with utility-model summaries.
+
+        Recorded as a `context_compaction` event carrying the full replacement
+        text per tool call, so the replay is a verbatim substitution: the replay
+        invariant survives the transcript being edited in place.
+        """
+        before = estimate_tokens(state.system, state.messages)
+        if before <= self._context_token_budget:
+            return
+        target = self._context_token_budget - self._context_token_budget // COMPACT_HEADROOM_DIVISOR
+
+        candidates = [
+            index
+            for index, message in enumerate(state.messages)
+            if message.role == "tool" and not state.compacted.get(message.tool_call_id)
+        ]
+        # The newest observations are what the model is actively reasoning about.
+        candidates = (
+            candidates[:-KEEP_RECENT_TOOL_MESSAGES]
+            if len(candidates) > KEEP_RECENT_TOOL_MESSAGES
+            else []
+        )
+
+        estimate = before
+        entries: list[ContextCompactionEntry] = []
+        for index in candidates:
+            if estimate <= target:
+                break
+            message = state.messages[index]
+            original_chars = len(message.content)
+            if original_chars < COMPACT_MIN_CHARS:
+                continue
+
+            summary = ""
+            try:
+                summary = self._summarize(
+                    state,
+                    iteration,
+                    PURPOSE_CONTEXT_COMPACTION,
+                    message.content[:MAX_SUMMARIZER_INPUT_CHARS],
+                )
+            except Exception as exc:
+                logger.warning(
+                    "agent: compaction summarization failed, hard-cutting instead",
+                    extra={"run_id": str(state.run_id), "error": safe_reason(exc)},
+                )
+            if not summary.strip():
+                # The guard must keep working exactly when the provider is
+                # degraded, so the fallback is a deterministic hard cut. Replay
+                # is unaffected: the event carries the replacement verbatim
+                # either way.
+                summary = (
+                    message.content[:COMPACT_FALLBACK_CHARS]
+                    + "\n[…the rest of this result was dropped during compaction]"
+                )
+
+            # Re-fenced as untrusted — the summary is derived from third-party
+            # text — with the marker line first inside the fence so the model
+            # knows this observation is lossy.
+            replacement = fence(
+                "tool_result",
+                ' compacted="true"',
+                "untrusted",
+                f"[compacted: summary of an earlier tool result, {original_chars} chars original]"
+                f"\n{summary}",
+            )
+            state.messages[index] = llm.Message(
+                role="tool", content=replacement, tool_call_id=message.tool_call_id
+            )
+            state.compacted[message.tool_call_id] = True
+            entries.append(
+                ContextCompactionEntry(
+                    tool_call_id=message.tool_call_id,
+                    content=replacement,
+                    original_chars=original_chars,
+                )
+            )
+            estimate = estimate_tokens(state.system, state.messages)
+
+        if not entries:
+            # Everything is recent, small, or already compacted. Carry on; the
+            # iteration cap still bounds the run.
+            logger.warning(
+                "agent: transcript over context budget but nothing compactable",
+                extra={
+                    "run_id": str(state.run_id),
+                    "estimated_tokens": before,
+                    "budget": self._context_token_budget,
+                },
+            )
+            return
+
+        after = estimate_tokens(state.system, state.messages)
+        with transaction.atomic():
+            append_event(
+                state.run_id,
+                CONTEXT_COMPACTION,
+                ContextCompactionPayload(
+                    iteration=iteration,
+                    tokens_before=before,
+                    tokens_after=after,
+                    budget=self._context_token_budget,
+                    compactions=entries,
+                ),
+            )
+        logger.info(
+            "agent: compacted transcript",
+            extra={
+                "run_id": str(state.run_id),
+                "compacted": len(entries),
+                "tokens_before": before,
+                "tokens_after": after,
+            },
         )
 
     # ---------------------------------------------------------- terminal --
@@ -1106,6 +1586,23 @@ class Orchestrator:
 
     def _elapsed_ms(self) -> int:
         return int((time.monotonic() - self._elapsed_from) * 1000)
+
+
+def estimate_tokens(system: str, messages: Sequence[llm.Message]) -> int:
+    """Approximate a transcript's size at the usual chars-per-token rule of thumb.
+
+    Counts the system prompt, every message's content, and tool-call arguments,
+    which are re-sent on every iteration just like content. Deliberately pure, so
+    the guard built on it is deterministic and testable with no provider — and
+    used instead of the provider's reported `input_tokens`, which lags one turn
+    and so excludes exactly the observations just appended.
+    """
+    chars = len(system)
+    for message in messages:
+        chars += len(message.content)
+        for call in message.tool_calls:
+            chars += len(call.name) + len(call.arguments)
+    return chars // ESTIMATE_CHARS_PER_TOKEN
 
 
 def _bounded[T](work: Callable[[], T], timeout: float) -> T:
@@ -1241,6 +1738,32 @@ def run_agent(
         provider_for_user=provider_for_user,
         registry_for_user=registry_for_user,
     ).run(run_id)
+
+
+def resume_agent(
+    run_id: UUID,
+    provider: Provider | None = None,
+    registry: Registry | None = None,
+    *,
+    provider_for_user: Callable[[UUID], Provider] | None = None,
+    registry_for_user: Callable[[UUID], tuple[Registry, Sources]] | None = None,
+) -> None:
+    """Continue a paused run whose proposals have all been decided.
+
+    The same factories as `run_agent`, and necessarily so: a resumed run whose
+    registry was rebuilt differently would continue a conversation whose tool
+    list no longer matches the one recorded on `run_started`.
+    """
+    if provider is None and provider_for_user is None:
+        provider = build_provider()
+    if registry is None and registry_for_user is None:
+        registry = _demo_registry()
+    Orchestrator(
+        provider=provider,
+        registry=registry,
+        provider_for_user=provider_for_user,
+        registry_for_user=registry_for_user,
+    ).resume(run_id)
 
 
 def _demo_registry() -> Registry:

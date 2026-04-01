@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -25,12 +26,28 @@ TOOL_CALL_FINISHED = "tool_call_finished"
 # in the trace timeline only.
 CONTEXT_COMPACTION = "context_compaction"
 CITATIONS = "citations"
-# Not produced yet — the approval gate arrives with write proposals — but the SSE
-# view already closes on it, so the streaming contract does not change later.
-RUN_PAUSED = "run_paused"
 ANSWER = "answer"
 RUN_FINISHED = "run_finished"
 RUN_FAILED = "run_failed"
+
+# The approval gate. A write the agent wants performed, with the complete
+# payload it proposed — observability, not conversation: the observation the
+# model actually saw is in the accompanying tool_call_finished event.
+ACTION_PROPOSED = "action_proposed"
+# The loop stopping to wait for a human. It CLOSES the event stream — nothing
+# further happens on this run until somebody decides — so the browser keeps the
+# approval cards on screen and reopens the stream after posting a decision.
+RUN_PAUSED = "run_paused"
+# A human's approve or reject, with who decided and when: the audit half of the
+# gate, put into the run's own timeline.
+ACTION_DECIDED = "action_decided"
+ACTION_EXECUTED = "action_executed"
+# A write that was attempted and failed. Distinct from a rejection: somebody
+# approved this one, and it did not happen.
+ACTION_FAILED = "action_failed"
+# The loop picking back up once every proposal was decided, carrying the
+# decisions being fed back to the model.
+RUN_RESUMED = "run_resumed"
 
 PURPOSE_AGENT_LOOP = "agent_loop"
 PURPOSE_TOOL_OUTPUT_SUMMARY = "tool_output_summary"
@@ -181,6 +198,74 @@ class RunFailedPayload(BaseModel):
     latency_ms: int
 
 
+class ActionProposedPayload(BaseModel):
+    """`payload` is the proposal verbatim, and the approval card renders it
+    field by field from here. Never summarized: approving a paraphrase of an
+    email is not approving the email."""
+
+    iteration: int
+    action_id: UUID
+    tool_call_id: str
+    tool: str
+    source: str
+    action: str
+    summary: str
+    payload: Any = None
+
+
+class PausedAction(BaseModel):
+    action_id: UUID
+    source: str
+    action: str
+    summary: str
+
+
+class RunPausedPayload(BaseModel):
+    iteration: int
+    waiting: list[PausedAction] = []
+    iterations_used: int
+    input_tokens: int
+    output_tokens: int
+
+
+class ActionDecidedPayload(BaseModel):
+    """`decided_by` always resolves to the run's owner: the endpoints enforce in
+    SQL that only an action's own owner can decide it."""
+
+    action_id: UUID
+    action: str
+    status: str
+    reason: str | None = None
+    decided_by: UUID | None = None
+    decided_at: datetime
+    edited: bool
+
+
+class ActionExecutedPayload(BaseModel):
+    action_id: UUID
+    action: str
+    summary: str
+    result: dict[str, Any] | None = None
+
+
+class ActionFailedPayload(BaseModel):
+    action_id: UUID
+    action: str
+    error: str
+
+
+class ResumeDecision(BaseModel):
+    action_id: UUID
+    action: str
+    status: str
+    outcome: str
+
+
+class RunResumedPayload(BaseModel):
+    iteration: int
+    decisions: list[ResumeDecision] = []
+
+
 def normalize_args(raw: str) -> Any:
     """Make model-produced arguments safe to store as jsonb.
 
@@ -206,15 +291,19 @@ def is_valid_json(raw: str) -> bool:
 
 
 def to_event_tool_call(call_id: str, name: str, arguments: str) -> EventToolCall:
-    """Keep the literal argument text only when it could not be stored as JSON.
+    """Keep the literal argument text whenever storing it as jsonb would not
+    reproduce it byte for byte — invalid JSON, or valid JSON whose whitespace
+    the round trip through a JSON column would lose.
 
-    Whitespace is not valid JSON but is also not information, and storing " "
-    would replay " " where `normalize_args` already gives a usable `{}`.
+    Replay has to be exact: a resumed run re-sends these arguments to the model,
+    and a transcript that differs from the one the loop used is a conversation
+    that never happened. Whitespace alone is not information, so " " is dropped
+    rather than replayed where `normalize_args` already gives a usable `{}`.
     """
-    raw = arguments if arguments.strip() and not is_valid_json(arguments) else None
-    return EventToolCall(
-        id=call_id, name=name, arguments=normalize_args(arguments), arguments_raw=raw
-    )
+    trimmed = arguments.strip()
+    normalized = normalize_args(arguments)
+    raw = trimmed if trimmed and trimmed != json.dumps(normalized) else None
+    return EventToolCall(id=call_id, name=name, arguments=normalized, arguments_raw=raw)
 
 
 def append_event(run_id: UUID, event_type: str, payload: BaseModel) -> None:
