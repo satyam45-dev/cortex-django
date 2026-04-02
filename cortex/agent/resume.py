@@ -1,12 +1,8 @@
 """Resuming a run that paused for approval.
 
-A paused run has no in-process state at all — the worker driving it was released
-when it paused, possibly hours ago, possibly on a machine that no longer exists.
-So resuming is not "unblocking a thread"; it is rebuilding the conversation from
-`run_events` and continuing from the rebuilt copy.
-
-That is why `run_events` has been reconstructable-by-design from the start, and
-why `reconstruct_transcript` is production code rather than a test helper.
+A paused run has no in-process state — its worker was released hours ago, maybe
+on a machine that no longer exists. So resuming rebuilds the conversation from
+`run_events`, which is why that log is reconstructable by design.
 """
 
 from __future__ import annotations
@@ -132,17 +128,11 @@ def decision_sentence(row: AgentAction) -> str:
 def untrusted_inline(text: str) -> str:
     """Render third-party text for use inside a Cortex-owned sentence.
 
-    The resume turn is assembled by this system but delivered in the **user**
-    role — the channel the model is instructed to act on — and parts of it are
-    quoted from text somebody outside this system wrote. That is
-    attacker-reachable: send mail with a crafted subject, wait for somebody to
-    ask Cortex to reply to it, and the crafted text arrives inside an
-    instruction-shaped turn.
-
-    Newlines let it impersonate the surrounding list of "- DECISION — …" lines,
-    so whitespace is flattened; angle brackets let it forge a fence and claim
-    provenance it does not have, so anything tag-shaped has its bracket replaced
-    with a single-angle quotation mark that reads the same and is not markup.
+    The resume turn is ours but delivered in the user role, and quotes text an
+    attacker can write — a crafted mail subject arrives inside an
+    instruction-shaped turn. So whitespace is flattened, because newlines
+    impersonate the surrounding "- DECISION — …" lines, and anything tag-shaped
+    loses its angle bracket, because it would otherwise forge a fence.
     """
     flat = " ".join(text.split())
     flat = TAG_LIKE.sub(lambda match: "‹" + match.group()[1:], flat)  # noqa: RUF001

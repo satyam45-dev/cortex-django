@@ -1,14 +1,10 @@
 """Proposing a write, and pausing on it.
 
-The loop never performs a write. A write tool returns a proposal; this module
-records it, tells the model plainly that nothing has happened, and stops the run.
-A separate task performs the write after a human approves, and another resumes
-the loop. Nothing in `cortex.agent` can send an email.
-
-That is a structural claim: the orchestrator is handed a `Registry` whose members
-can only ever return a `Proposal`, and it never holds a `Writer`. There is no
-code path from an agent iteration to an upstream mutation, so no amount of prompt
-injection can produce one.
+The loop never performs a write: a write tool returns a proposal, this module
+records it and stops the run, and separate tasks execute and resume after a
+human approves. The claim is structural — the orchestrator holds a `Registry`
+whose members can only return a `Proposal` and never a `Writer`, so no amount of
+prompt injection reaches an upstream mutation.
 """
 
 from __future__ import annotations
@@ -42,9 +38,8 @@ from cortex.tools import Proposal
 
 logger = logging.getLogger(__name__)
 
-# The agent_runs status of a run that has stopped to wait for a human. Exported
-# because it is not only the loop's business: the event stream closes on it, and
-# the chat UI renders a paused run differently from a running one.
+# The status of a run stopped to wait for a human. Exported because the event
+# stream closes on it and the chat UI renders it differently.
 RUN_STATUS_AWAITING_APPROVAL = "awaiting_approval"
 
 WRITE_LIMIT_REFUSAL = (
@@ -70,9 +65,8 @@ class ProposalOutcome:
     # No row was created at all — the rate limit, today. It becomes the
     # observation, and the model can act on it.
     refused: str = ""
-    # An identical proposal already received a decision. The run was retried, or
-    # the model asked again after a resume; pausing again would wait forever for
-    # a decision already made.
+    # An identical proposal was already decided — a retry, or the model asking
+    # again after a resume. Pausing again would wait for a decision already made.
     settled: str = ""
 
 
@@ -102,10 +96,8 @@ def record_proposal(
 
         action_id = _insert_action(run_id, owner_id, proposal, key)
         if action_id is None:
-            # The key collided: this exact write was already proposed for this
-            # run, so the existing row — which may already have been decided —
-            # must win rather than a second approval being queued for the same
-            # thing.
+            # The key collided: this exact write is already proposed, so the
+            # existing row wins rather than a second approval for one thing.
             existing = AgentAction.objects.filter(idempotency_key=key).first()
             if existing is None:
                 raise RuntimeError(
@@ -113,9 +105,8 @@ def record_proposal(
                 )
             out.action_id = existing.id
             if existing.status == STATUS_PENDING:
-                # Still awaiting a decision. The run waits on it exactly as if it
-                # had just been created — which is what happens when a crashed
-                # run is retried before anybody decided.
+                # Still undecided, so the run waits on it as if freshly created —
+                # what happens when a crashed run is retried before anyone decided.
                 out.waiting = True
                 return out
             out.settled = settled_note(existing)
@@ -184,11 +175,8 @@ def check_write_limit(owner_id: UUID) -> str:
     if limit <= 0:
         return ""
     since = timezone.now() - timedelta(hours=1)
-    # Counted over rows that reached (or are reaching) the upstream system, and
-    # windowed on when the write went out rather than when it was proposed: a
-    # proposal may sit pending for the whole ACTION_TTL, so counting by
-    # proposed_at would let a day's worth of aged approvals all execute inside
-    # one minute while counting as zero against the hour.
+    # Windowed on when the write went out, not when it was proposed: a day of
+    # aged approvals could otherwise all execute inside one minute for free.
     count = (
         AgentAction.objects.filter(user_id=owner_id, status__in=(STATUS_EXECUTING, STATUS_EXECUTED))
         .annotate(went_out=Coalesce(F("executed_at"), F("decided_at")))

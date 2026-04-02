@@ -1,12 +1,9 @@
 """Rebuilding a run's conversation, and its loop counters, from `run_events`.
 
-Ports `ReconstructTranscript` and `replayProgress`. **This is production code,
-not a test helper**, because resuming a run *is* the same operation as replaying
-one: a paused run has no in-process state — the worker driving it was released,
-possibly hours ago, possibly on a machine that no longer exists.
-
-The same function proves the log is complete. If a rebuilt transcript matches
-the one the loop actually used, nothing material went unrecorded.
+Production code, not a test helper: resuming a run is the same operation as
+replaying one, since a paused run keeps no in-process state. It doubles as the
+proof the log is complete — a rebuilt transcript that matches the one the loop
+used means nothing material went unrecorded.
 """
 
 from __future__ import annotations
@@ -68,12 +65,8 @@ def reconstruct_transcript(events: Sequence[RunEvent]) -> tuple[str, list[llm.Me
         payload = _payload(event)
 
         if event.type == RUN_STARTED:
-            # A run can legitimately be claimed more than once — the claim
-            # matches pending OR running, so a task retried after a killed
-            # worker picks the run back up — and each attempt appends its own
-            # run_started. A new one supersedes everything before it; without
-            # the reset a resumed run would rebuild as
-            # history+attempt1+history+attempt2, a conversation nobody had.
+            # A retried task re-claims the run and appends its own run_started;
+            # without this reset the replay is a conversation nobody ever had.
             system = str(payload.get("system_prompt") or "")
             messages = [
                 llm.Message(role=_role(item.get("role")), content=str(item.get("content") or ""))
@@ -88,9 +81,8 @@ def reconstruct_transcript(events: Sequence[RunEvent]) -> tuple[str, list[llm.Me
                 for item in _items(payload.get("injected_messages"))
             )
             calls = _items(payload.get("tool_calls"))
-            # A text-only response is the run's final answer — the model's last
-            # word rather than a turn the loop fed back in — so replaying it
-            # would append a message the loop never sent.
+            # A text-only response is the final answer, not a turn the loop fed
+            # back, so replaying it appends a message that was never sent.
             if not calls:
                 continue
             messages.append(
@@ -120,12 +112,8 @@ def reconstruct_transcript(events: Sequence[RunEvent]) -> tuple[str, list[llm.Me
         elif event.type == CONTEXT_COMPACTION:
             _substitute(messages, event, payload)
 
-        # Everything else is observability, not conversation. The approval
-        # events are worth being explicit about because their absence looks like
-        # an omission: a proposal reaches the model as an ordinary tool
-        # observation, which tool_call_finished already replays, and a decision
-        # reaches it as an injected turn on the next llm_call, which that event
-        # already replays. Replaying them here would duplicate every one.
+        # Everything else is observability, not conversation. The approval events
+        # are already replayed as tool observations and injected turns.
 
     return system, messages
 
@@ -144,9 +132,8 @@ def replay_progress(events: Sequence[RunEvent]) -> Progress:
         payload = _payload(event)
 
         if event.type == RUN_STARTED:
-            # A fresh attempt supersedes everything before it, exactly as in the
-            # transcript: counting the abandoned attempt's iterations would
-            # shorten the resumed run for work the model cannot see.
+            # A fresh attempt supersedes what came before, as in the transcript:
+            # counting the abandoned one shortens the run for unseen work.
             progress = Progress()
 
         elif event.type == LLM_CALL:
