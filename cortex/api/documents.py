@@ -1,11 +1,8 @@
 """The Sources view: what has been indexed, and the button that refreshes it.
 
-Ports `internal/api/documents.go`. Neither listing endpoint is user-scoped: the
-index is the deployment's, not a user's. The refresh is the admin endpoint's
-user-facing sibling — any authenticated user may call it, and what replaces the
-admin check is a server-enforced cooldown, because the three upstream APIs are
-paginated and rate-limited and a refresh more often than the cooldown buys 429s
-upstream rather than freshness.
+Neither listing endpoint is user-scoped — the index is the deployment's. Refresh
+is open to any authenticated user, gated by a server-enforced cooldown instead of
+an admin check: the upstreams are rate-limited, so more often buys 429s.
 """
 
 from __future__ import annotations

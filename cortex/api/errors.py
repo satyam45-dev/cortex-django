@@ -1,11 +1,9 @@
 """The error contract.
 
-Every non-2xx response this API produces has the body `{"error": "..."}` and
-nothing else. That is not a style choice: the frontend's
-API client reads `body.error` on every failure, and two of those strings are
-load-bearing — it redirects on `llm_key_required` and `no_sources_connected`.
-A handler that returns a different shape does not produce a worse error
-message, it produces a client that navigates nowhere.
+Every non-2xx body is `{"error": "..."}` and nothing else. The frontend reads
+`body.error` on every failure and routes on two of the strings
+(`llm_key_required`, `no_sources_connected`), so a different shape is not a worse
+message — it is a client that navigates nowhere.
 """
 
 from __future__ import annotations

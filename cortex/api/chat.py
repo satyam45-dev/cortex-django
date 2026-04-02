@@ -1,13 +1,8 @@
 """POST /api/chat — record a question and queue the run that answers it.
 
-Ports `internal/api/chat.go`.
-
-The body is decoded by hand rather than through a Ninja request schema, and the
-reason is the failure table in the contract: each rejection has an exact status
-and an exact message, in a defined order, and three of them (the content type,
-the size cap, the undecodable body) have to be decided *before* any schema could
-run. Ninja's own validation failure is a 422 with a different shape, so routing
-these through it would mean reshaping its output back into the contract anyway.
+The body is decoded by hand, not through a Ninja request schema: the contract
+fixes each rejection's status, message and order, and the first three (content
+type, size cap, undecodable body) are decided before a schema could run.
 """
 
 from __future__ import annotations
@@ -59,10 +54,8 @@ ZERO_UUID = UUID(int=0)
 class ChatResponse(Schema):
     """The 202 body. Mirrors `ChatResponse` in the frozen contract.
 
-    There is deliberately no `answer` field. An agent run makes a dozen LLM
-    calls and several upstream round trips, which is far longer than a request
-    should be held open — so the caller gets a run to poll and the work happens
-    on the queue.
+    No `answer` field: a run makes a dozen LLM calls and several upstream round
+    trips, so the caller gets a run to poll and the work happens on the queue.
     """
 
     conversation_id: UUID
@@ -79,30 +72,18 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
     enqueuer = get_enqueuer()
 
     with transaction.atomic():
-        # Bring-your-own-key, checked before anything is created. A run without a
-        # stored key would otherwise only fail in the worker, after a row and a
-        # task exist; the worker still decrypts at execution time, so this is the
-        # fail-fast rather than the source of truth.
-        #
-        # The body string is load-bearing: the client routes on it to
-        # /settings?reason=llm_key_required, so it is exactly that — no
-        # punctuation, no capitalisation.
+        # Fail fast rather than leave the worker to fail on a row that exists;
+        # the body string is routed on by the client, so it is exactly that.
         if not UserLLMKey.objects.filter(user_id=user.id).exists():
             raise Conflict("llm_key_required")
 
-        # The same fail-fast for sources. An account that has connected nothing,
-        # on a deployment with no demo workspace or without asking for it, has
-        # nothing to search — so it gets routed to Connections rather than a run
-        # row that exists only to fail. The string is routed on, like the one above.
+        # Nothing connected means nothing to search — route to Connections
+        # rather than create a run row that only exists to fail.
         if not build_connection_service().has_sources(user.id):
             raise Conflict("no_sources_connected")
 
-        # The LLM spend is the user's own key, but every run also consumes the
-        # SERVER's Jira, Notion and Gmail quotas. The count is not serialisable
-        # with the insert, so two concurrent requests can both pass at N-1 —
-        # acceptable for a courtesy limit, and MAX_ITERATIONS bounds the hard
-        # costs per run anyway. Saying that openly beats implying a guarantee
-        # the query does not give.
+        # A courtesy cap on the server's own Jira/Notion/Gmail quotas. The count
+        # is not serialisable with the insert, so concurrent requests can pass at N-1.
         if settings.RUNS_PER_USER_PER_HOUR > 0:
             recent = AgentRun.objects.filter(
                 conversation__user_id=user.id,
@@ -148,10 +129,8 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
 def _decode(request: HttpRequest) -> dict[str, Any]:
     """Read and decode the request body, enforcing the transport-level rules.
 
-    The content-type check is CSRF defence, not validation. Without it this
-    endpoint is a CORS-"simple" request that any page the user happens to be
-    visiting could POST cross-origin with no preflight at all, spending real
-    money on LLM calls.
+    The content-type check is CSRF defence: without it this is a CORS-"simple"
+    request any page could POST cross-origin, with no preflight.
     """
     if request.content_type != "application/json":
         raise UnsupportedMediaType()
@@ -185,11 +164,8 @@ def _message(payload: dict[str, Any]) -> str:
 def _conversation_id(payload: dict[str, Any]) -> UUID | None:
     """Parse `conversation_id`, which is optional by absence and never by value.
 
-    The Go version used `uuid.Nil` as the "not supplied" sentinel, and an
-    explicit `"00000000-0000-0000-0000-000000000000"` in the body parsed to
-    exactly that — indistinguishable from an absent field. So instead of 404ing
-    a conversation that does not exist, it silently started a brand new one.
-    Absence is `None` here, and the zero UUID is rejected on its own line.
+    A zero-UUID sentinel for "not supplied" makes an explicitly-sent zero UUID
+    silently start a new conversation instead of 404ing, so absence is `None`.
     """
     raw = payload.get("conversation_id")
     if raw is None or raw == "":
@@ -206,10 +182,9 @@ def _conversation_id(payload: dict[str, Any]) -> UUID | None:
 
 
 def _title(message: str) -> str:
-    """The conversation title: the message, cut to 80 characters.
+    """The conversation title: the message cut to 80 characters.
 
-    Counted in characters and not bytes, so a title made of multi-byte text is
-    not split through the middle of one.
+    Counted in characters, not bytes, so multi-byte text is never split.
     """
     if len(message) <= MAX_TITLE_CHARS:
         return message

@@ -1,23 +1,11 @@
 """Resolving the caller: a session cookie, or the one static bearer token.
 
-Ports `internal/api/authmiddleware.go`, as a Ninja auth callable on the API
-instance rather than as middleware — Ninja resolves auth per operation and parks
-the result on `request.auth`, which is where `current_user` reads it from.
+A Ninja auth callable, not middleware — Ninja parks the result on
+`request.auth`, which is where `current_user` reads it from.
 
-**CSRF posture (deliberate, and written down so a reviewer finds the reasoning
-before "fixing" it).** This API is called cross-origin by a browser carrying a
-session cookie and has **no CSRF token**. Django's `CsrfViewMiddleware` must not
-guard `/api/*`, and the auth must be this custom cookie-reading callable rather
-than a DRF-style `SessionAuthentication`. The defence is two-part:
-
-1. CORS grants exactly **one** origin — no wildcard, no reflection — so no other
-   site can read a response.
-2. **Every mutating endpoint requires `Content-Type: application/json`**, which
-   disqualifies the request from being a CORS-"simple" request and forces a
-   preflight that a disallowed origin fails.
-
-That second half is a per-endpoint requirement, not a middleware: it is the
-`require_json` call at the top of each mutating handler.
+CSRF posture, deliberate: this cookie-authenticated API carries no CSRF token,
+and is defended instead by a single allowed CORS origin plus the per-endpoint
+`require_json` that forces a preflight on every mutating handler.
 """
 
 from __future__ import annotations
@@ -54,15 +42,13 @@ class AuthUser:
     name: str = ""
     avatar_url: str = ""
     is_admin: bool = False
-    # Authenticated with the static operator token: admin, but NOT a person.
-    # Write approvals need a person, so the distinction is modelled here rather
-    # than inferred from is_admin later.
+    # The static operator token: admin, but NOT a person. Write approvals need a
+    # person, so the distinction is modelled rather than inferred from is_admin.
     is_machine: bool = False
 
 
-# Handed to the two sign-in endpoints and to preflights, neither of which reads
-# it. A nil id rather than a real one, so a handler that did read it fails a
-# queryset rather than acting as somebody.
+# For the sign-in endpoints and preflights, which never read it. A nil id, so a
+# handler that did read it fails a queryset rather than acting as somebody.
 ANONYMOUS = AuthUser(id=NIL_UUID, email="")
 
 
@@ -70,9 +56,8 @@ class CortexAuth:
     """The Ninja auth callable. Returns the caller, or None for a 401."""
 
     def __call__(self, request: HttpRequest) -> AuthUser | None:
-        # CORS answers preflights before this runs; the guard is belt-and-braces
-        # for a future reordering, because a 401 to OPTIONS breaks every browser
-        # call at once.
+        # CORS answers preflights before this runs; kept against a reordering,
+        # because a 401 to OPTIONS breaks every browser call at once.
         if request.method == "OPTIONS":
             return ANONYMOUS
         if request.path in EXEMPT_PATHS:

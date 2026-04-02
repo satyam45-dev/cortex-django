@@ -1,17 +1,10 @@
 """The Ninja API instance and its error handling.
 
-**On CSRF.** This API is called cross-origin with a session cookie and carries no
-CSRF token, relying instead on a single exact CORS origin plus a required JSON
-content type that forces a preflight. Ninja 1.x has no
-`csrf` constructor argument — CSRF enforcement there is a property of the
-`django_auth` class, which this project does not use — and
-`CsrfViewMiddleware` is deliberately absent from `MIDDLEWARE`. So there is
-nothing to switch off here; the absence is the configuration, which is exactly
-why it is written down rather than left to be inferred.
-
-`openapi_url=None` alongside `docs_url=None`: turning off the docs page while
-leaving the schema served is a half-measure that still publishes the full
-surface of an authenticated API to anonymous callers.
+There is no CSRF switch to set here: Ninja 1.x ties enforcement to `django_auth`,
+which this project does not use, and `CsrfViewMiddleware` is deliberately absent
+— the defence is one exact CORS origin plus the required JSON content type.
+`openapi_url=None` goes with `docs_url=None`, since serving the schema alone
+still publishes an authenticated API's whole surface to anonymous callers.
 """
 
 from __future__ import annotations

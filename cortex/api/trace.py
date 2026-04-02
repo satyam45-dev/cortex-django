@@ -1,9 +1,7 @@
 """GET /api/runs/{id}/trace — everything one run did.
 
-Ports `internal/api/trace.go`. The observability endpoint and the backend half of
-the live trace panel: it answers "why did the agent say that?" with the
-transcript, the tool arguments and latencies, the evidence, and the mapping from
-each [n] marker in the answer to the source behind it.
+The observability endpoint behind the live trace panel: the transcript, the tool
+arguments and latencies, the evidence, and each [n] marker's source.
 """
 
 from __future__ import annotations
@@ -35,9 +33,8 @@ def get_run_trace(request: HttpRequest, run_id: str) -> dict[str, Any]:
     if run is None:
         raise NotFound("run not found")
 
-    # Four separate queries rather than one join: they return different
-    # cardinalities, and a single query would multiply the transcript by the
-    # evidence count. The ownership check above has already gated all of them.
+    # Four queries, not one join: the cardinalities differ, and joining would
+    # multiply the transcript by the evidence count.
     events = RunEvent.objects.filter(agent_run_id=parsed).order_by("seq")
     tool_calls = ToolCall.objects.filter(agent_run_id=parsed).order_by("seq")
     evidence = Evidence.objects.filter(agent_run_id=parsed).order_by("seq")

@@ -1,8 +1,7 @@
 """GET /api/conversations and GET /api/conversations/{id}/messages.
 
-Ports `internal/api/conversations.go`. Together they are how a reopened
-conversation gets its history back — and, through `agent_run_id`, how its [n]
-markers stay clickable long after the SSE stream is gone.
+How a reopened conversation gets its history back, and — through `agent_run_id`
+— how its [n] markers stay clickable long after the SSE stream is gone.
 """
 
 from __future__ import annotations
@@ -66,9 +65,8 @@ def list_conversation_messages(request: HttpRequest, conversation_id: str) -> li
 
     user = current_user(request)
 
-    # Ownership through the same queryset predicate POST /api/chat uses. The same
-    # answer for unknown and not-yours, so the endpoint does not confirm which
-    # ids exist.
+    # Ownership through the same queryset predicate POST /api/chat uses; unknown
+    # and not-yours answer alike, so no id is confirmed to exist.
     if not Conversation.objects.filter(id=parsed, user_id=user.id).exists():
         raise NotFound("conversation not found")
 

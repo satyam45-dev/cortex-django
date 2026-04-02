@@ -1,10 +1,8 @@
 """Connecting a Gmail mailbox, and the one place `gmail.send` is ever requested.
 
-Ports `internal/api/connections_gmail.go`. This is incremental authorization:
-sign-in is a separate flow and stays untouched. `access_type=offline` plus
-`prompt=consent` make Google return a refresh token, which is the credential
-this connection stores; there is no nonce because this flow issues no ID token,
-and identity comes from the mailbox's own profile endpoint instead.
+Incremental authorization, separate from sign-in. `access_type=offline` plus
+`prompt=consent` get the refresh token this connection stores; no nonce, because
+the flow issues no ID token — identity comes from the mailbox profile endpoint.
 """
 
 from __future__ import annotations
@@ -31,11 +29,8 @@ from cortex.tools.gmail import SCOPE_READONLY, SCOPE_SEND, Token
 
 logger = logging.getLogger(__name__)
 
-# What a connect flow is asking Google for. Carried IN THE COOKIE rather than
-# inferred at the callback, for the same reason the PKCE verifier is: the
-# callback must not be talked into a broader grant than the request that started
-# it. A user who clicked "connect" cannot come back holding send permission
-# because a crafted callback URL said so.
+# What the flow asked Google for, carried IN THE COOKIE like the PKCE verifier:
+# a crafted callback must not talk us into a broader grant than was requested.
 INTENT_READ = "read"
 INTENT_WRITE = "write"
 
@@ -47,10 +42,8 @@ MAX_STATE_PARTS = 3
 def gmail_connect(request: HttpRequest) -> HttpResponse:
     """Send the browser to Google's consent screen.
 
-    `gmail.readonly` always; `gmail.send` only with `?writes=1`, which the page
-    sends when a user turns writes on and never as part of connecting — so the
-    permission to send mail as somebody is asked for at the moment they ask for
-    it, in a screen that names it.
+    `gmail.readonly` always; `gmail.send` only with `?writes=1`, so permission to
+    send mail is asked for at the moment the user asks for it, never at connect.
     """
     state = oauth.random_state()
     pkce = oauth.new_pkce()
@@ -59,9 +52,8 @@ def gmail_connect(request: HttpRequest) -> HttpResponse:
     scopes = [SCOPE_READONLY]
     if request.GET.get("writes") == "1":
         intent = INTENT_WRITE
-        # Both scopes, not just send: Google's grant REPLACES the previous one
-        # for this client, so asking for send alone would produce a token that
-        # can send mail and no longer read it.
+        # Both scopes: Google's grant REPLACES the previous one, so asking for
+        # send alone yields a token that can send mail but no longer read it.
         scopes = [SCOPE_READONLY, SCOPE_SEND]
 
     url = oauth.google_client().auth_code_url(
@@ -160,9 +152,8 @@ def gmail_callback(request: HttpRequest) -> HttpResponse:
         return _cleared(request, _connections("writes_enabled=gmail"))
 
     if not can_send:
-        # A plain reconnect replaces the previous grant, so a connection that
-        # could send a moment ago may no longer be able to; left true, the page
-        # would promise a capability no run ever registers.
+        # A reconnect replaces the previous grant, so a connection that could
+        # send a moment ago may not now; left true, the page promises a lie.
         service.set_writes_enabled(user.id, SOURCE_GMAIL, False)
     return _cleared(request, _connections("connected=gmail"))
 

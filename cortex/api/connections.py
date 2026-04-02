@@ -1,10 +1,8 @@
 """The Connections page's endpoints.
 
-Ports `internal/api/connections.go`. Every paste flow makes exactly one live
-call before anything is stored, and a rejection comes back carrying the
-provider's OWN words: they describe the user's own token, so they are safe to
-return and are the only wording that actually tells them what to fix. They are
-deliberately not logged — the surrounding body of a 401 can carry the credential.
+Every paste flow makes one live call before anything is stored, and a rejection
+carries the provider's OWN words — the only wording that says what to fix, and
+safe to return but never to log, since a 401 body can carry the credential.
 """
 
 from __future__ import annotations

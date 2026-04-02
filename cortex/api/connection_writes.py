@@ -1,13 +1,9 @@
 """PUT /api/connections/{source}/writes — turning writes on or off for one source.
 
-A separate endpoint from connecting, deliberately, and the sequence matters:
-connecting a source gives Cortex the ability to read it, and nothing else. The
-ability to change somebody's Jira or send mail as them is granted by this call
-and only this call, one source at a time, by the person whose account it is.
-
-Enabling is checked against the credential first, so a user is never told writes
-are on for a connection that cannot perform them. Disabling is unconditional:
-revoking permission must never depend on an upstream system being reachable.
+Separate from connecting, which grants read and nothing else: write capability
+comes only from this call, one source at a time, from the account's owner.
+Enabling is checked against the credential first; disabling is unconditional,
+because revoking permission must never depend on an upstream being reachable.
 """
 
 from __future__ import annotations
@@ -48,9 +44,8 @@ UNREACHABLE = "could not confirm this connection can perform writes — try agai
     url_name="put_connection_writes",
 )
 def put_connection_writes(request: HttpRequest, source: str) -> ConnectionsInfo:
-    # Granting write capability is part of the same human-only guarantee as
-    # approving a write: a token holder who could switch writes on has done most
-    # of the work of sending mail as the owner.
+    # Same human-only guarantee as approving a write: a token holder who can
+    # switch writes on has done most of the work of sending mail as the owner.
     user = require_human(request)
     if not valid_source(source):
         raise BadRequest("unknown source")
@@ -60,16 +55,12 @@ def put_connection_writes(request: HttpRequest, source: str) -> ConnectionsInfo:
     service = build_connection_service()
     if enabled:
         infos = service.list(user.id)
-        # The second of two independent guards, not the only one: a demo-mode run
-        # is handed the shared demo registry, which contains no write tool
-        # whatsoever. The demo workspace is a real Jira site and a real mailbox
-        # belonging to a real person, and a signed-in stranger must not be able
-        # to propose a write against it, let alone execute one.
+        # The second of two independent guards (a demo run also gets a registry
+        # with no write tools): the demo workspace is somebody's real account.
         if mode(len(infos), service.use_demo(user.id)) == MODE_DEMO:
             raise Conflict(DEMO_REFUSED)
-        # Asked before the readiness check, which would reach the same answer:
-        # the list is already in hand, and asking whether an absent credential
-        # can write is a question with no meaning.
+        # Before the readiness check, which reaches the same answer the slow way:
+        # the list is in hand, and an absent credential's readiness is meaningless.
         if not any(info.source == source for info in infos):
             raise NotFound(NO_CONNECTION)
 
