@@ -1,12 +1,9 @@
 """The hourly expiry sweep, and the two liveness backstops beside it.
 
-The sweep is **not** what makes an expired proposal unexecutable — the approve
-query checks the age in the same predicate as the status, so a stale row cannot
-be approved even if this never runs. What it is for is the other half: a run that
-proposed a write and was never answered would otherwise sit in
-`awaiting_approval` forever, with a pending card in the chat and an
-investigation nobody ever got an answer to. So the sweep expires the row AND
-resumes the run, telling the agent the proposal was never decided.
+The sweep is not what makes a stale proposal unexecutable — the approve query
+checks the age in its own predicate. It is for the other half: a run nobody
+answered would sit in `awaiting_approval` forever, so the sweep expires the row
+AND resumes the run, telling the agent the proposal was never decided.
 """
 
 from __future__ import annotations
@@ -50,11 +47,8 @@ def expire_actions() -> int:
         if expired:
             logger.info("expired undecided write proposals", extra={"count": expired})
 
-    # Separate transactions, deliberately: each takes per-run locks of its own,
-    # and keeping them apart means they cannot interleave their acquisition. The
-    # runs the batch just released are skipped — they are still
-    # `awaiting_approval` until their resume task actually runs, so the backstop
-    # would otherwise queue a second one for every sweep.
+    # Separate transactions, so their per-run locks cannot interleave. The runs
+    # just released are skipped, or the backstop queues a second resume for each.
     _resume_stalled_runs(released)
     _reenqueue_orphaned_approvals()
     return expired
@@ -73,10 +67,8 @@ def _expire_batch(cutoff_at: datetime) -> tuple[int, set[UUID]]:
         if not overdue:
             return 0, released
 
-        # Every affected run is locked up front in a deterministic order. Each
-        # settling transaction takes the same per-run lock; this one settles a
-        # whole batch, so without a fixed order two overlapping batches could
-        # take the same locks in opposite orders and deadlock.
+        # Every affected run locked up front in a fixed order: this settles a
+        # whole batch, and two overlapping batches would otherwise deadlock.
         run_ids = sorted({row.agent_run_id for row in overdue})
         for run_id in run_ids:
             lock_run(run_id)
@@ -93,9 +85,8 @@ def _expire_batch(cutoff_at: datetime) -> tuple[int, set[UUID]]:
             expired += 1
             touched.add(gone.agent_run_id)
 
-        # Enqueued after every row is settled, so the unsettled count each run is
-        # tested against reflects the whole batch: a run with two expired
-        # proposals is resumed once, not twice.
+        # After every row is settled, so each run's unsettled count reflects the
+        # whole batch and two expired proposals resume it once, not twice.
         enqueuer = get_enqueuer()
         for run_id in sorted(touched):
             if unsettled_count(run_id):
@@ -150,13 +141,10 @@ def _resume_stalled_runs(skip: set[UUID]) -> int:
 def _reenqueue_orphaned_approvals() -> int:
     """Re-queue approvals nothing will ever execute.
 
-    Django-specific, with no Go counterpart: the execution enqueue is
-    `transaction.on_commit` rather than transactional, so a process death
-    between COMMIT and the broker call leaves an action `approved` that nothing
-    will execute. Re-enqueueing is safe precisely because of the compare-and-set
-    in the write task: if the original task did run, the row is no longer
-    `approved` and the duplicate claims nothing. Like `foundation`'s pending-run
-    reaper, this disappears when the queue becomes transactional.
+    The execution enqueue is `on_commit`, not transactional, so a death between
+    COMMIT and the broker call strands an `approved` action. Re-enqueueing is
+    safe because of the compare-and-set in the write task: if the original ran,
+    the row is no longer `approved` and the duplicate claims nothing.
     """
     stale = timezone.now() - settings.APPROVED_REENQUEUE_AFTER
     orphaned = list(

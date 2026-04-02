@@ -1,20 +1,12 @@
 """The enqueue side of the job system.
 
-Ports the `Enqueuer` interface in `internal/api/api.go` together with
-`internal/jobs/client.go`. The indirection earns its keep twice: it keeps the
-API layer independent of the queue implementation, and it lets a handler test
-drive the failure path with a fake that simply raises.
+The `Enqueuer` indirection keeps the API layer off the queue implementation and
+lets a handler test drive the failure path with a fake that raises.
 
-**The Go/Django divergence, stated honestly.** The Go `Enqueuer` methods take a
-`pgx.Tx`, because River writes its job row through *our* transaction: the
-message, the `agent_runs` row and the queued job commit together or not at all.
-Celery cannot do that — the broker is a different system. So the signatures here
-take no transaction, and every call site wraps the call in
-`transaction.on_commit(...)`. That narrows the window; it does not close it. A
-process death between COMMIT and the broker call leaves a `pending` run no
-worker will ever pick up, which is precisely what the pending-run reaper exists
-to contain. Moving to Procrastinate later deletes both the window and the
-reaper.
+Celery cannot enqueue inside our transaction — the broker is a different system
+— so every call site wraps this in `transaction.on_commit`. That narrows the
+window without closing it: a death between COMMIT and the broker call leaves a
+`pending` run, which is what the pending-run reaper exists to contain.
 """
 
 from __future__ import annotations
@@ -71,9 +63,8 @@ class CeleryEnqueuer:
         self._send(EXECUTE_WRITE_TASK, WRITE_ACTION_QUEUE, str(action_id))
 
     def enqueue_resume_run(self, run_id: UUID) -> None:
-        # Shares the agent-run queue rather than claiming its own: a resume *is*
-        # an agent run, and giving it separate concurrency would let a burst of
-        # approvals drive more loops at once than the iteration budget assumes.
+        # Shares the agent-run queue: a resume is an agent run, and separate
+        # concurrency would let a burst of approvals outrun the iteration budget.
         self._send(RESUME_RUN_TASK, AGENT_RUN_QUEUE, str(run_id))
 
     def newest_finalized_index_job(self) -> datetime | None:

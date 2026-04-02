@@ -1,15 +1,11 @@
 """The tasks behind the approval gate: perform one approved write, and continue
 the run that proposed it.
 
-`execute_write` is the only code in the system that can cause a side effect in
-Jira, Notion or a mailbox on the agent's behalf, and it runs nowhere near the
-agent loop. Everything it does is downstream of a human having read a payload
-and approved it.
-
-The exactly-once property comes from one line: the compare-and-set that moves
-the row `approved -> executing` happens BEFORE the upstream call. Celery retries
-tasks — that is what makes it reliable — so a retry must find the row already
-claimed and send nothing.
+`execute_write` is the only code that can cause a side effect in Jira, Notion or
+a mailbox, and everything it does is downstream of a human approving a payload.
+Exactly-once comes from one line: the compare-and-set moving the row
+`approved -> executing` runs BEFORE the upstream call, so a Celery retry finds
+it claimed and sends nothing.
 """
 
 from __future__ import annotations
@@ -73,13 +69,8 @@ def execute_write(self: Any, action_id: str) -> None:
     attempt = int(self.request.retries or 0)
     logger.info("write execution started", extra={"action_id": action_id, "attempt": attempt})
 
-    # The owner and the writers are resolved BEFORE the row is claimed, and the
-    # order is the whole point. Claiming first means a transient credential
-    # failure leaves the row `executing` with nothing sent; the retry then finds
-    # `executing` with retries > 0, which is the signature of a crash mid-send,
-    # and settles the action as "interrupted, outcome unknown". That spends an
-    # approval and files a misleading audit record for a write that provably
-    # never left.
+    # Resolved BEFORE the claim: claiming first makes a credential failure look
+    # like a crash mid-send, spending the approval on a write that never left.
     owner_id = _owner_awaiting_execution(identifier)
     if owner_id is None:
         # Nothing to perform: the action is gone, already done, or was never
@@ -99,9 +90,8 @@ def execute_write(self: Any, action_id: str) -> None:
         _settle(claimed, None, NO_LONGER_CAPABLE.format(action=claimed.action))
         return
 
-    # The fallback is belt and braces — approval stores the final payload — and
-    # the proposal is the only other thing anybody ever saw, so it is the only
-    # safe one.
+    # Belt and braces: approval stores the final payload, and the proposal is the
+    # only other thing anybody saw, so it is the only safe fallback.
     payload = (
         claimed.final_payload if claimed.final_payload is not None else claimed.proposed_payload
     )
@@ -160,11 +150,8 @@ def _claim(action_id: UUID, attempt: int) -> AgentAction | None:
             return None
 
         if existing.status == STATUS_EXECUTING and attempt > 0:
-            # A previous attempt claimed this row and then died — the retry is
-            # the evidence. Whether the write reached the upstream system is
-            # genuinely unknown, so it is never re-sent; it is marked failed with
-            # that stated plainly, which is the honest thing to tell both the
-            # agent and the person who approved it.
+            # A previous attempt claimed this row and died. Whether the write
+            # reached the upstream is unknown, so it is failed rather than re-sent.
             logger.error(
                 "write execution was interrupted mid-attempt; not retrying the send",
                 extra={"action_id": str(action_id), "attempt": attempt},
@@ -197,11 +184,8 @@ def _settle(row: AgentAction, outcome: WriteOutcome | None, error: str) -> None:
     updated would be told the wrong outcome.
     """
     with transaction.atomic():
-        # Detached from the task's cancellation with its own timeout: the
-        # upstream call may already have happened, and failing to record that
-        # because a worker is shutting down would leave a sent email looking
-        # unsent — the one bookkeeping error that could make a person send it
-        # again.
+        # Its own timeout, detached from the task's cancellation: a sent email
+        # recorded as unsent is the one error that makes a person send it twice.
         _bound_settle()
         if outcome is None:
             failed = action_store.fail(row.id, error)
