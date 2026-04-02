@@ -34,11 +34,8 @@ logger = logging.getLogger(__name__)
 
 PROJECT_KEY_PATTERN = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
 
-# Most-recently-updated first, so a crawl cut off by the cap keeps the live end
-# of the project rather than its archive. This is only the ORDER BY half: a JQL
-# query that is nothing but a sort is rejected outright by Atlassian
-# ("Unbounded JQL queries are not allowed here"), so `_build_jql` supplies the
-# restriction.
+# Most-recently-updated first, so a capped crawl keeps the live end of the
+# project. Only the ORDER BY: Atlassian rejects a JQL that is nothing but a sort.
 INDEX_ORDER = "ORDER BY updated DESC"
 
 
@@ -116,9 +113,7 @@ class JiraSource:
             keys = [field_text(project, "key") for project in self._client.list_projects()]
 
         # Keys are interpolated into JQL, so they are validated rather than
-        # escaped. A configured key comes from a human editing .env and a
-        # discovered one from the API, but neither is a reason to build a query
-        # out of unchecked input.
+        # escaped — neither .env nor the API is a reason to skip the check.
         valid: list[str] = []
         for key in keys:
             normalized = key.strip().upper()
@@ -133,9 +128,8 @@ class JiraSource:
             valid.append(normalized)
 
         if not valid:
-            # Better than an unbounded query, which the API rejects anyway: this
-            # names the real problem — the account sees no projects, or every
-            # configured key was malformed.
+            # Better than the unbounded query Atlassian would reject anyway: this
+            # names it — the account sees no projects, or every key was malformed.
             raise ValueError(
                 f"jira: no valid projects to index (configured: {len(self._projects)})"
             )

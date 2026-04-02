@@ -103,9 +103,8 @@ class TransitionIssueWriter(_JiraWriter):
         decoded = _decode(payload)
         key = str(decoded.get("key") or "")
         status = str(decoded.get("to_status") or "")
-        # By status NAME, not the proposal's stored transition_id: ids are
-        # workflow-local and the proposal may be hours old, so a stale id would
-        # be a silently wrong move rather than a clear "cannot move there".
+        # By status NAME, not the stored transition_id: ids are workflow-local,
+        # so a stale one moves the issue silently wrong instead of refusing.
         transition_to_status(self._client, key, status)
         return WriteOutcome(
             summary=f"{key} was moved to {status}",

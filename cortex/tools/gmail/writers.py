@@ -34,11 +34,8 @@ class SendWriter:
 
     def execute(self, payload: str) -> WriteOutcome:
         decoded = _decode(payload)
-        # Re-validated in FULL, not just the allowlist: a human may have edited
-        # the payload, and an edited one has never been through the
-        # proposal-time checks at all. Checking one of four was the Go bug — an
-        # edit could reintroduce header injection and only the domain list
-        # would have objected.
+        # Re-validated in FULL, not just the allowlist: an edited payload has
+        # never been through the proposal-time checks, header injection included.
         validate_send_payload(decoded, self._config)
 
         sender = str(decoded.get("from") or "").strip() or self._config.sender

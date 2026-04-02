@@ -1,12 +1,9 @@
 """Markdown to Notion blocks — the inverse of `cortex.tools.notion.blocks`.
 
-The subset is deliberately small: headings, bullets, numbered items, to-dos,
-quotes, code fences, dividers, paragraphs, and inline bold, code and links.
-Anything else arrives as literal text rather than silently vanishing.
-
-The round trip is knowingly lossy: `blocks_to_markdown` emits *italic* and
-~~strike~~, which the inline parser here does not read back, and its two-space
-child indentation flattens. Nesting therefore does not survive a round trip.
+A deliberately small subset: headings, lists, to-dos, quotes, code fences,
+dividers, paragraphs, and inline bold, code and links. Anything else arrives as
+literal text rather than vanishing. The round trip is knowingly lossy — italic,
+strike and child indentation are emitted but not read back.
 """
 
 from __future__ import annotations

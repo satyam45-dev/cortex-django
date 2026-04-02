@@ -50,9 +50,8 @@ class GmailSource:
 
             body, from_html = extract_body(message.payload)
             if not body.strip():
-                # Attachment-only and calendar messages are real and common, and
-                # a document whose only content is its headers retrieves noise
-                # for every query.
+                # Attachment-only and calendar mail is common, and a document
+                # that is only headers retrieves noise for every query.
                 continue
 
             lines = [f"# {message.subject()}\n", f"From: {message.header('From')}"]
@@ -69,9 +68,8 @@ class GmailSource:
                 "labels": list(message.label_ids),
             }
             if from_html:
-                # Recorded because a quote drawn from an HTML-extracted body is a
-                # paraphrase of the original, and a reader of a citation should
-                # be able to tell.
+                # A quote drawn from an HTML-extracted body is a paraphrase, and
+                # a reader of the citation should be able to tell.
                 metadata["body_from_html"] = True
 
             documents.append(

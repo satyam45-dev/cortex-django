@@ -35,13 +35,10 @@ class NotionSource:
     def fetch_all(self) -> list[Document]:
         """Crawl every page the integration can see.
 
-        An empty search query is Notion's "everything shared with this
-        integration", most-recently-edited first, so a crawl cut off by the limit
-        keeps the current end of the workspace rather than an arbitrary slice.
-
-        A page that fails to read is skipped rather than failing the crawl: one
-        page moved to the trash between the search and the block fetch would
-        otherwise cost the entire index, and the next run picks it up anyway.
+        An empty query is Notion's "everything shared with this integration",
+        most-recently-edited first, so a capped crawl keeps the current end of
+        the workspace. A page that fails to read is skipped rather than failing
+        the crawl — one trashed page should not cost the whole index.
         """
         documents: list[Document] = []
         for page in self._client.search_pages("", self._limit):
@@ -60,9 +57,8 @@ class NotionSource:
 
             metadata: dict[str, object] = {"last_edited_time": page.last_edited_time}
             if truncated:
-                # Recorded rather than hidden: a chunk from a page that was cut
-                # off is still useful, but a reader should be able to tell that
-                # the page continues past what was embedded.
+                # Recorded, not hidden: a chunk of a cut-off page is still useful,
+                # but a reader should see that the page continues.
                 metadata["truncated"] = True
 
             documents.append(
