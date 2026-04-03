@@ -90,9 +90,8 @@ def test_each_kind_of_work_goes_to_its_own_queue() -> None:
     assert sent[0] == (AGENT_RUN_TASK, {"args": [str(run_id)], "queue": AGENT_RUN_QUEUE})
     assert sent[1] == (INDEX_SOURCE_TASK, {"args": ["jira"], "queue": INDEX_SOURCE_QUEUE})
     assert sent[2][1]["queue"] == WRITE_ACTION_QUEUE
-    # A resume *is* an agent run, and giving it separate concurrency would let a
-    # burst of approvals drive more loops at once than the iteration budget
-    # assumes.
+    # A resume is an agent run, and separate concurrency would let a burst of
+    # approvals outrun the iteration budget.
     assert sent[3][1]["queue"] == AGENT_RUN_QUEUE
 
 

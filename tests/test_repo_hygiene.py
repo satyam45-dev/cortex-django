@@ -1,14 +1,9 @@
 """Properties of the repository tree itself, rather than of any Python module.
 
-The public tree must not reference the private planning workspace it was built
-from. That workspace — the specs, the plan, the decisions record, the agent
-configuration — is excluded from git, and this test is what keeps a stray
-reference to it from leaking into a file that *is* tracked.
-
-Every pattern string below is **split mid-word**, so that this file, once
-tracked, can never match its own patterns. The check stays self-enforcing
-without having to exempt itself — and an exempt file, in a test whose entire
-point is "nothing is exempt", would be exactly the hole worth having.
+The public tree must not reference the private workspace it was built from, and
+this is what keeps a stray reference out of a tracked file. Every pattern below
+is split mid-word so this file can never match its own patterns — an exempt file
+in a test whose point is "nothing is exempt" would be the hole worth having.
 """
 
 from __future__ import annotations
@@ -57,15 +52,10 @@ def _is_git_repo() -> bool:
 def test_working_tree_has_no_private_planning_references(name: str, pattern: str) -> None:
     """No tracked or newly-added file may reference the private workspace.
 
-    `--untracked` matters more than it looks. Without it `git grep` searches only
-    files already in the index, so a file added by the very change under review
-    is invisible — and the check passes vacuously for exactly the content most
-    likely to leak. With it, new files are searched too, while ignored files
-    (.env, and the planning workspace itself via .git/info/exclude) stay
-    excluded, because `--untracked` honours both ignore lists.
-
-    `-I` skips binary files, which cannot carry a readable leak and would
-    otherwise produce noise from the fixture data.
+    `--untracked` is load-bearing: without it `git grep` searches only the index,
+    so a file added by the change under review passes vacuously — and it still
+    honours both ignore lists. `-I` skips binaries, which cannot carry a readable
+    leak and would only add fixture noise.
     """
     result = subprocess.run(
         ["git", "grep", "--untracked", "-I", "-l", "-E", pattern],
@@ -94,15 +84,10 @@ def test_working_tree_has_no_private_planning_references(name: str, pattern: str
 def test_the_check_detects_a_planted_reference() -> None:
     """The negative control, without which the check above proves nothing.
 
-    A `git grep` that is silently searching the wrong tree, or an `--untracked`
-    that stopped honouring the ignore lists, reports "no matches" for every
-    pattern — which is indistinguishable from a clean repository. So a file
-    carrying a reference is written into the working tree and the check is
-    required to find it.
-
-    The planted string is assembled at runtime from fragments for the same
-    reason the patterns are: written out whole, it would be a literal in this
-    file and the real check would match it.
+    A grep searching the wrong tree reports "no matches" for every pattern, which
+    is indistinguishable from a clean repository — so a reference is planted and
+    the check must find it. The planted string is assembled at runtime, or it
+    would be a literal here that the real check matches.
     """
     planted = REPO_ROOT / "tests" / "_planted_leak_check.txt"
     marker = "PL" + "AN" + ".md"

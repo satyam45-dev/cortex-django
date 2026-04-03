@@ -28,9 +28,8 @@ CLIENT_SECRET = "cortex-test-secret"
 KID = "test-key-1"
 OTHER_KID = "test-key-2"
 
-# 2048 bits is the smallest size `cryptography` will sign RS256 with, and the
-# pair is generated once because generation dominates the runtime of every test
-# that needs one.
+# The smallest size `cryptography` will sign RS256 with, generated once because
+# generation dominates the runtime of every test that needs it.
 SIGNING_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 # A second, never-published key, for the "signed by an unknown key" case.
 FOREIGN_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)

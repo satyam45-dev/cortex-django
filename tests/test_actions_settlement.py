@@ -79,9 +79,8 @@ def test_two_concurrent_settlements_enqueue_exactly_one_resume(user: User) -> No
     errors: list[BaseException] = []
 
     def settle(action_id: UUID) -> None:
-        # The enqueuer override is installed once around both threads, not per
-        # thread: it is process-wide, and restoring it from the first thread
-        # while the second is still running would send that one at the broker.
+        # The override is process-wide, so it wraps both threads: restoring it
+        # from the first would send the second at the real broker.
         try:
             with transaction.atomic():
                 action_store.reject(action_id, user.id, "no")

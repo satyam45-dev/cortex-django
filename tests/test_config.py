@@ -1,13 +1,9 @@
 """The fail-fast configuration loader.
 
-The behaviour under test is the one the Go original's comment argues for:
-reporting one missing variable per restart turns first-run setup into a guessing
-loop, so the loader collects every failure and raises once.
-
-These tests reload `config.settings.base` under a substituted environment. The
-`.env` loader is stubbed out while they do, because it fills missing variables
-from the file on disk with `setdefault` — which is exactly right in production
-and would make "this variable is missing" untestable here.
+One missing variable per restart turns first-run setup into a guessing loop, so
+the loader collects every failure and raises once. These tests reload
+`config.settings.base` under a substituted environment with the `.env` loader
+stubbed out — it would otherwise setdefault the missing variables back in.
 """
 
 from __future__ import annotations
