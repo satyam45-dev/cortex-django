@@ -122,9 +122,8 @@ class RegistryBuilder:
         """
         infos = self._service.list(user_id)
         if mode(len(infos), self._service.use_demo(user_id)) == MODE_DEMO:
-            # A user on the demo workspace has no connections of their own to
-            # execute against, and the demo credentials are not theirs to write
-            # with.
+            # A demo-workspace user has no connections of their own to execute
+            # against, and the demo credentials are not theirs to write with.
             return ActionRegistry()
 
         writers: list[Writer] = []
@@ -188,9 +187,8 @@ class RegistryBuilder:
             return
 
         if source == SOURCE_NOTION:
-            # Nothing to check: Notion reports no capabilities, and attempting a
-            # real write to find out would be the exact unattended side effect
-            # the approval gate exists to prevent.
+            # Nothing to check: Notion reports no capabilities, and a trial write
+            # is the unattended side effect the approval gate exists to prevent.
             return
 
         raise WritesUnavailable(f"unknown source {source!r}")

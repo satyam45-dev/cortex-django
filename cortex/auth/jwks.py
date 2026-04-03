@@ -54,9 +54,8 @@ class JWKSCache:
             key = self._keys.get(kid)
             if key is not None and not stale:
                 return key
-            # Unknown kid or stale set: refetch, but never more often than the
-            # cooldown — a fresh fetch that still lacks the kid means the token
-            # is forged or ancient, not that Google rotated twice in a minute.
+            # Unknown kid or stale set: refetch, but no more often than the
+            # cooldown — a still-missing kid means a forged token, not a rotation.
             if stale or age >= JWKS_REFETCH_COOLDOWN:
                 self._fetch()
             key = self._keys.get(kid)

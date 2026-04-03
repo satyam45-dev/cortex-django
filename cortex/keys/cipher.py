@@ -38,13 +38,9 @@ class UnusableCredentials(Exception):
 def decode_secret(raw: str) -> bytes:
     """Decode the configured encryption secret. Accepts hex **or** base64.
 
-    Both encodings on purpose, and not tolerance for its own sake: the Go
-    backend takes 64 hex characters, this repo's `.env.example` documents
-    base64, and the two backends are meant to be interchangeable against one
-    database. Deriving different bytes from the same configured string would
-    make every credential written by one undecryptable by the other — and it
-    would fail as an authentication tag mismatch, which reads like data
-    corruption rather than a configuration mismatch.
+    Both on purpose: two interchangeable backends share one database, and
+    deriving different bytes from the same configured string would make every
+    credential undecryptable — as a tag mismatch that reads like corruption.
     """
     if _HEX64.match(raw):
         return bytes.fromhex(raw)

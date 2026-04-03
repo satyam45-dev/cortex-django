@@ -1,14 +1,10 @@
 """Per-source write enablement, and the two registries built from one
 connection's clients.
 
-The structural guarantee this module exists to provide: a run whose owner has
-not explicitly enabled writes for a source has **no write tool in its registry at
-all**. Not a disabled one, not one that refuses — absent. The model cannot name a
-tool that is not in its tool list, so there is no prompt, however crafted, that
-produces a proposal against an account that never opted in.
-
-Demo mode gets the same guarantee by a different route: a demo-mode run is handed
-the shared demo registry, assembled from read tools only.
+The guarantee is structural: without explicit opt-in a run has no write tool in
+its registry at all — not disabled, absent — and the model cannot name a tool it
+was never given. Demo mode reaches the same place by a different route, being
+handed a shared registry assembled from read tools only.
 """
 
 from __future__ import annotations
@@ -45,9 +41,8 @@ class SourceClients:
 
     source: str
     client: Any
-    # The mailbox mail would be sent from, from the connection's stored
-    # identity. It appears in the proposal payload and the approval copy, so a
-    # person always knows whose name is on the message.
+    # The mailbox mail would be sent from, taken from the stored identity. It is
+    # in the proposal and the approval copy, so the sender is never a surprise.
     gmail_sender: str = ""
     # The connection's own flag, already reduced by any source-specific
     # precondition: a Gmail token without the send scope arrives here as False.
