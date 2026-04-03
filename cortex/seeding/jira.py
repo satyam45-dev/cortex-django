@@ -310,9 +310,8 @@ class JiraWriter:
                     fields["duedate"] = fixture.due_date
             return {"fields": fields}
 
-        # Priority is decorative; the owner label and the due date are the only
-        # structured record of the intended assignee and the original deadline,
-        # so they are shed last and loudly.
+        # Priority is decorative, but the owner label and due date are the only
+        # record of the intended assignee and deadline — shed last, and loudly.
         first_error: JiraAPIError | None = None
         for stage in range(3):
             if stage == 1:

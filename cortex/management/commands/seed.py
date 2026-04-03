@@ -91,9 +91,8 @@ class Command(BaseCommand):
         directory = Path(given) if given else fixtures_dir()
         targets = SOURCES if source == "all" else (source,)
 
-        # Gmail's credentials are the one input configuration cannot supply, and
-        # the order is jira → notion → gmail: discovering them missing last
-        # would mean hundreds of irreversible Jira writes and then a hard stop.
+        # Gmail's credentials are the one input config cannot supply, and seeding
+        # runs jira first — finding them missing later costs irreversible writes.
         if "gmail" in targets and settings.DEMO_GMAIL:
             self._check(build_gmail_client)
 

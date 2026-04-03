@@ -1,13 +1,10 @@
 """The provider-agnostic contract the rest of Cortex uses to talk to a model.
 
-Ports `internal/llm/provider.go`. Nothing outside this package imports an SDK
-type, so swapping providers — or standing a fake in during a test — is a matter
-of supplying another object that satisfies `Provider`.
-
-The dataclasses are frozen and hold tuples rather than lists. A `Request` is
-handed to a provider, recorded verbatim by `FakeProvider`, and in the agent loop
-replayed on the next iteration; a mutable message list shared between those three
-readers is a bug waiting for somebody to append to it.
+Nothing outside this package imports an SDK type, so swapping providers — or
+standing a fake in — means supplying another object satisfying `Provider`. The
+dataclasses are frozen and hold tuples: a `Request` is read by the provider, the
+fake's recorder and the next iteration, and a shared mutable list invites an
+append.
 """
 
 from __future__ import annotations

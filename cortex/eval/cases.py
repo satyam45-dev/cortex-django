@@ -50,10 +50,8 @@ class Case:
     # The efficiency budget: the run passes when it used at most this many
     # tool calls.
     max_tool_calls: int
-    # Matched case-insensitively as substrings of an evidence row's
-    # external_id, title or url: Jira keys are assigned at seed time and
-    # Gmail/Notion ids are opaque, so case authors write issue summaries, page
-    # titles and mail subjects instead.
+    # Case-insensitive substrings of an evidence row's external_id, title or url:
+    # seeded Jira keys and opaque Gmail ids are not writable by a case author.
     expected_sources: tuple[str, ...] = field(default_factory=tuple)
 
 
@@ -68,9 +66,8 @@ def load_cases(directory: Path) -> list[Case]:
         if entry.is_file() and not entry.name.startswith(".")
     )
     for name in names:
-        # Anything else in the directory is an error rather than silently
-        # skipped: a case saved as .txt would drop out of the suite unnoticed,
-        # and the printed case count is the only thing that would show it.
+        # An error rather than a silent skip: a case saved as .txt would drop out
+        # of the suite, and only the printed count would ever show it.
         if not name.endswith((".yaml", ".yml")):
             raise CaseError(f"unexpected file {name} in cases directory: cases must be *.yaml")
     if not names:

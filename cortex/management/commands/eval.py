@@ -56,8 +56,7 @@ class Command(BaseCommand):
 
         provider = build_provider()
         # Judges run on the MAIN model, not the utility one: their verdicts are
-        # the recorded quality numbers, so judge noise costs more than judge
-        # tokens.
+        # the recorded quality numbers, so judge noise costs more than tokens.
         model = str(settings.LLM_MODEL)
         runner = Runner(
             orchestrator=Orchestrator(provider=provider, registry=_demo_registry(), model=model),

@@ -1,25 +1,13 @@
 """A scripted `Provider`.
 
-Ports the scripted fake in the Go build's `internal/agent/testsupport_test.go`,
-and it is the single most important test asset in this project. Every agent-loop
-behaviour worth asserting — an answer, a tool call, the iteration cap, a bad
-argument, a failing tool, an oversized result — is a property of *what the model
-returns*, so the model is the thing that has to be scriptable.
+Every agent-loop behaviour worth asserting is a property of what the model
+returns, so the model is the thing that has to be scriptable. It lives outside
+`tests/` because the eval harness and management commands use it too.
 
-It lives in `cortex/llm/` rather than under `tests/` because it is not only a
-test fixture: the eval harness and the management commands use it to exercise a
-run without spending money.
-
-Two properties are the point, and both are about failing loudly:
-
-* **Running out of steps raises.** A loop that makes a call the script did not
-  predict is exactly the drift these tests exist to catch. A fake that returned
-  an empty response instead would let the loop spin, or hang, and the test would
-  report a timeout somewhere unrelated.
-* **`kind` asserts which entry point was reached.** `generate_with_tools` is a
-  reasoning turn, `generate` is the utility summary or the forced final answer,
-  `generate_structured` is the citation pass. A loop that reaches the right
-  number of calls through the wrong doors is still broken.
+Both of its properties are about failing loudly: running out of steps raises,
+rather than letting an unpredicted call spin into an unrelated timeout, and
+`kind` asserts which entry point was reached, because the right number of calls
+through the wrong doors is still broken.
 """
 
 from __future__ import annotations
@@ -42,9 +30,8 @@ from cortex.llm.provider import (
 # Which provider entry point a step expects. "any" asserts nothing.
 StepKind = Literal["any", "tools", "plain", "structured"]
 
-# The entry point a recorded call actually reached. "embed" is included so an
-# unexpected embedding call is reported as what it was rather than as a missing
-# step of some other kind.
+# The entry point a recorded call reached. "embed" is here so a stray embedding
+# call is reported as one, not as a missing step of some other kind.
 CallKind = Literal["plain", "tools", "structured", "embed"]
 
 # Human-readable names, so a mismatch message names the method a reader can grep
@@ -88,13 +75,9 @@ class RecordedCall:
 class ProviderStep:
     """One queued response.
 
-    `assert_call` runs extra checks on the request that triggered this step,
-    from inside the fake — which is how a test asserts the *shape* of a call
-    (that the summary turn carries the tool output, say) without the fake
-    needing to know what any particular test cares about.
-
-    `error` makes this step raise instead of answering, which is how the failure
-    paths are driven without a network.
+    `assert_call` checks the triggering request from inside the fake, so a test
+    can assert the shape of a call without the fake knowing what it cares about.
+    `error` makes the step raise, which drives the failure paths with no network.
     """
 
     kind: StepKind = "any"
