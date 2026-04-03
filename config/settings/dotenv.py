@@ -1,12 +1,8 @@
 """A minimal .env loader.
 
-Its own module rather than a helper inside `base.py`, because `test.py` needs
-it *before* it imports base: the test settings derive DATABASE_URL from
-TEST_DATABASE_URL, and that read happens at module top level. If the loading
-lived in base, the variable would not exist yet at the moment it is read.
-
-No dependency for this. The dependency set is deliberately small, and the
-entire job is twenty lines of string handling.
+Its own module because `test.py` needs it before it imports base: the test
+settings derive DATABASE_URL from TEST_DATABASE_URL at module top level. No
+dependency for it — the whole job is twenty lines of string handling.
 """
 
 from __future__ import annotations
@@ -18,14 +14,10 @@ from pathlib import Path
 def load_dotenv(path: Path) -> None:
     """Load `path` into os.environ.
 
-    The Go implementation relies on its Makefile (`-include .env; export`),
-    which works right up until somebody runs `manage.py` or `pytest` directly —
-    and then the fail-fast loader reports every variable missing, which reads as
-    a broken checkout rather than a missing shell export.
-
-    Real environment variables always win: a value already exported is a
-    deliberate override (CI, a one-off `DATABASE_URL=... pytest`), and a file on
-    disk must not silently replace it. Hence `setdefault`, never assignment.
+    Loading here rather than in the Makefile, so running `manage.py` or `pytest`
+    directly does not report every variable missing and read as a broken
+    checkout. Real environment variables always win — an exported value is a
+    deliberate override — hence `setdefault`, never assignment.
     """
     if not path.is_file():
         return

@@ -1,14 +1,9 @@
 """Base settings, loaded from the environment and validated at import time.
 
-Ports `internal/config/config.go` from the Go implementation, including the
-property that matters most about it: a missing-configuration failure names
-**every** missing variable at once, not the first one found.
-
-The Go version's comment explains why, and it applies identically here:
-reporting one missing variable per restart turns first-run setup into a
-guessing loop. Each helper below records its failure and returns a placeholder,
-so loading continues and the exception raised at the bottom carries the
-complete list.
+A missing-configuration failure names every missing variable at once, because
+one per restart turns first-run setup into a guessing loop. Each helper records
+its failure and returns a placeholder, so loading continues and the exception at
+the bottom carries the complete list.
 """
 
 from __future__ import annotations
@@ -204,9 +199,8 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 60.0,
         "options": {"queue": "agent_runs"},
     },
-    # Hourly, against a limit measured in hours: the sweep exists to unstick
-    # runs nobody answered, not to make a stale proposal unexecutable — the
-    # approve query already refuses one in the same predicate as the status.
+    # Hourly, against a limit measured in hours: the sweep unsticks runs nobody
+    # answered — the approve query already refuses a stale proposal itself.
     "expire-actions": {
         "task": "cortex.expire_actions",
         "schedule": 3600.0,
@@ -218,9 +212,8 @@ CELERY_BEAT_SCHEDULE = {
 # the enqueue is a second write: a crash between the two strands the run.
 PENDING_RUN_TIMEOUT = env_duration("PENDING_RUN_TIMEOUT", timedelta(minutes=5))
 
-# How long an approved write may sit unexecuted before the sweep re-queues it.
-# Needed for the same reason: the execution enqueue is a second write, and a
-# crash between the two leaves an approval nothing will ever carry out.
+# How long an approved write may sit unexecuted before the sweep re-queues it:
+# the enqueue is a second write, and a crash between them strands the approval.
 APPROVED_REENQUEUE_AFTER = env_duration("APPROVED_REENQUEUE_AFTER", timedelta(minutes=5))
 
 # --------------------------------------------------------------------- llm --
@@ -317,22 +310,11 @@ if DEMO_JIRA and not JIRA_PROJECTS:
 def _encryption_key(raw: str) -> bytes:
     """Decode and validate the AES-256-GCM key. Accepts hex **or** base64.
 
-    The decode itself lives in `cortex.keys.cipher.decode_secret`, which is the
-    one implementation the cipher also uses — both encodings are supported
-    deliberately, and it is not tolerance for its own sake. The Go
-    implementation takes 64 hex characters, and the two backends are meant to be
-    interchangeable against one database: the key encrypts
-    `user_llm_keys.key_ciphertext` and
-    `user_connections.credentials_ciphertext`, so if Django derived different
-    bytes from the same configured string, every credential written by the Go
-    backend would fail to decrypt — and it would fail as an authentication tag
-    mismatch, which reads like data corruption rather than like a config
-    mismatch.
-
-    Validated at import rather than at first use, because a wrong-length key
-    fails every encrypt and decrypt — discovering that when somebody first
-    pastes an API key, rather than at boot, turns a configuration mistake into a
-    runtime one.
+    Both encodings, sharing one decoder with the cipher, so two backends against
+    one database derive the same bytes from the same configured string —
+    otherwise every stored credential fails as a tag mismatch that reads like
+    corruption. Validated at import, because a wrong-length key discovered when
+    somebody first pastes an API key is a config mistake turned into a runtime one.
     """
     if not raw:
         return b""
