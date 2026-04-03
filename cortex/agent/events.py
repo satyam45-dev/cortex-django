@@ -30,13 +30,11 @@ ANSWER = "answer"
 RUN_FINISHED = "run_finished"
 RUN_FAILED = "run_failed"
 
-# The approval gate. A write the agent wants performed, with the complete
-# payload it proposed — observability, not conversation: the observation the
-# model actually saw is in the accompanying tool_call_finished event.
+# The approval gate: a write the agent wants performed, with its full payload.
+# Observability only — the model saw the accompanying tool_call_finished.
 ACTION_PROPOSED = "action_proposed"
-# The loop stopping to wait for a human. It CLOSES the event stream — nothing
-# further happens on this run until somebody decides — so the browser keeps the
-# approval cards on screen and reopens the stream after posting a decision.
+# The loop stopping to wait for a human. It CLOSES the event stream, so the
+# browser keeps its approval cards and reopens the stream after a decision.
 RUN_PAUSED = "run_paused"
 # A human's approve or reject, with who decided and when: the audit half of the
 # gate, put into the run's own timeline.

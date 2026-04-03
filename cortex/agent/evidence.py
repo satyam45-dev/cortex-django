@@ -18,12 +18,8 @@ from cortex.tools import EvidenceItem
 
 logger = logging.getLogger(__name__)
 
-# Per-run numbering and per-run dedupe in one statement, which the ORM cannot
-# express. The conflict clause is a deliberate no-op UPDATE rather than DO
-# NOTHING: the caller needs the existing row's seq back so a second tool call
-# surfacing the same document reuses its citation number, and DO NOTHING returns
-# no row at all. Assigning tool_call_id to itself keeps "the call that FIRST
-# surfaced this" intact.
+# Per-run numbering and dedupe in one statement the ORM cannot express; the
+# no-op UPDATE returns the existing seq, which DO NOTHING would not.
 _INSERT_EVIDENCE = """
 INSERT INTO evidence (id, agent_run_id, tool_call_id, seq, source, external_id,
                       title, url, snippet, source_timestamp, created_at)

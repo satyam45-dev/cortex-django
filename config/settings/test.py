@@ -1,12 +1,8 @@
 """Test settings.
 
-Celery runs eagerly: every test that exercises an enqueue does so through a
-FakeEnqueuer, and the few that exercise a task call the task function directly.
-Neither needs a broker, and a test suite that silently requires one is a test
-suite that fails on a fresh clone.
-
-The .env load happens here, before anything else, because the defaults below
-are derived from it — TEST_DATABASE_URL has to exist in the environment by the
+Celery runs eagerly: enqueues go through a FakeEnqueuer and tasks are called
+directly, so no broker is needed and the suite passes on a fresh clone. The .env
+load happens first because TEST_DATABASE_URL must be in the environment by the
 time DATABASE_URL is defaulted from it.
 """
 

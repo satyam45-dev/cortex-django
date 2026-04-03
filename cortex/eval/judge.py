@@ -1,13 +1,10 @@
 """The three judged metrics.
 
-Every judge makes one structured call with a strict verdict contract, and a
-failed call is a **grading error** rather than a quality verdict: a burst of
-429s on the judge model must not be persisted to `eval_runs` as a regression
-and invite fixes to an agent that was not wrong.
-
-The judges take a `Provider` rather than a client, which is what makes them
-unit-testable: a fake returning canned verdict JSON exercises every prompt
-wrapper with no network.
+Every judge makes one structured call, and a failed call is a grading error
+rather than a verdict: a burst of 429s must not land in `eval_runs` as a
+regression and invite fixes to an agent that was not wrong. They take a
+`Provider`, so canned verdict JSON exercises every prompt wrapper with no
+network.
 """
 
 from __future__ import annotations
@@ -28,9 +25,8 @@ logger = logging.getLogger(__name__)
 # Caps the evidence a faithfulness judge reads, for the same reason the
 # citation pass caps its list.
 MAX_EVIDENCE_IN_JUDGE_PROMPT = 40
-# Evidence snippets are ~300 characters and systematically under-represent what
-# the agent read — a root cause stated deep in an email body supports a claim
-# but never reaches the snippet — so the judge also sees observation heads.
+# Snippets are ~300 characters and under-represent what the agent read — a root
+# cause deep in a mail body never reaches one — so the judge sees heads too.
 MAX_OBSERVATIONS_IN_JUDGE_PROMPT = 20
 MAX_OBSERVATION_EXCERPT_CHARS = 2000
 

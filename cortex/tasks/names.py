@@ -1,20 +1,10 @@
 """Task names and queue names, in one place.
 
-Names are constants rather than string literals at each call site because the
-enqueue side and the worker side are in different modules and are only ever
-joined by string equality: a typo on either side produces a message no worker
-will ever accept, and nothing fails until a run silently never starts.
-
-The queue split mirrors the Go build's River queues, and it is the design rather
-than packaging:
-
-* `agent_runs` — a run occupies its worker for tens of seconds and a dozen paid
-  LLM calls.
-* `index_source` — a full crawl makes hundreds of API calls and can run for
-  minutes. Sharing a queue would let one reindex stall the runs a user is
-  watching.
-* `write_actions` — a write is one HTTP request, and it is the one place in this
-  system where latency is felt by a person who is sitting there watching.
+Constants rather than literals because the enqueue and worker sides are joined
+only by string equality, and a typo fails as a run that silently never starts.
+The three queues are separated by how long they hold a worker: a run is tens of
+seconds of paid calls, a crawl is minutes, and a write is one request somebody
+is sitting and waiting for.
 """
 
 from __future__ import annotations

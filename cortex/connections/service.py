@@ -31,10 +31,8 @@ SOURCES = (SOURCE_GMAIL, SOURCE_JIRA, SOURCE_NOTION)
 STATUS_ACTIVE = "active"
 STATUS_ERROR = "error"
 
-# The mode of an account that has connected nothing and has not asked for the
-# demo workspace. It is a state of an ACCOUNT, not of a run — a run in this
-# state never starts, so `Sources` never carries it and the trace contract is
-# unchanged.
+# An account that has connected nothing and not asked for the demo workspace.
+# A state of an ACCOUNT, not a run: a run in this state never starts.
 MODE_NONE = "none"
 
 BASE_URL_SHAPE = "base_url must be your Jira site URL, e.g. https://your-site.atlassian.net"
@@ -68,10 +66,8 @@ class NotionCredentials:
 @dataclass(frozen=True)
 class GmailCredentials:
     refresh_token: str = ""
-    # The space-separated scope list Google actually GRANTED, which is the only
-    # way to answer "can this token send mail?" without trying to send mail.
-    # Absent on connections made before writes existed, which correctly reads as
-    # "no send scope" and requires re-consent.
+    # The scopes Google actually GRANTED — the only way to answer "can this token
+    # send mail?" without sending mail. Absent reads as no, and needs re-consent.
     scopes: str = ""
 
 
@@ -93,10 +89,8 @@ class ConnectionService:
 
     def __init__(self, cipher: Cipher, demo_sources: list[str] | None = None) -> None:
         self._cipher = cipher
-        # Held here because "can this user run anything?" and "should the demo
-        # card be offered?" are both questions about a user AND the deployment,
-        # and answering them in one place keeps the API and the registry builder
-        # from drifting apart on what demo mode means.
+        # Held here because both "can this user run anything?" and "offer the demo
+        # card?" ask about a user AND the deployment; one answer, no drift.
         self._demo_sources = sorted(demo_sources or [])
 
     # ------------------------------------------------------------ deployment --
@@ -230,14 +224,10 @@ class ConnectionService:
 def mode(connection_count: int, use_demo: bool) -> str:
     """Which workspace a user's runs see.
 
-    Zero connections used to mean demo, and that was wrong: it made someone
-    else's data the default identity of every new account, so signing in was
-    enough to search the operator's real mailbox and Jira. The demo workspace is
-    now somewhere a user chooses to go.
-
-    User mode is all-or-nothing: an errored connection still counts as a
-    connection, so a broken credential never silently swaps real sources for
-    demo data.
+    Zero connections no longer means demo: that made the operator's real mailbox
+    and Jira the default identity of every new account. User mode is
+    all-or-nothing, and an errored connection still counts as one, so a broken
+    credential never silently swaps real sources for demo data.
     """
     if use_demo:
         # The toggle wins over connections: a user with sources connected can

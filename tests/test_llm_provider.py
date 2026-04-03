@@ -185,9 +185,8 @@ def test_generate_structured_requests_strict_mode() -> None:
     response_format = recorder.body["response_format"]
     assert response_format["type"] == "json_schema"
     assert response_format["json_schema"]["name"] == "citation_pass"
-    # Strict mode is what makes the provider enforce the shape server-side, so a
-    # model that returns prose around its JSON fails at request time instead of
-    # turning a recoverable step into a parse error.
+    # Strict mode enforces the shape server-side, so prose around the JSON fails
+    # at request time instead of becoming a parse error here.
     assert response_format["json_schema"]["strict"] is True
     assert response_format["json_schema"]["schema"] == definition
 

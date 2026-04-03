@@ -1,19 +1,10 @@
 """The citation pass.
 
-The loop produces prose. This turns it into prose whose claims are individually
-traceable: a second, structured call re-reads the answer against the numbered
-list of everything the run actually fetched and returns the same answer with
-inline `[n]` markers plus a marker→evidence mapping.
-
-Two design points, both easy to get wrong:
-
-* **The model never sees an evidence UUID.** It cites by the sequence number it
-  was shown (`evidence.seq`). Handing a model opaque identifiers and asking it to
-  copy them back is how you get citations that point at nothing.
-* **The pass cannot fail the run.** By the time it runs the investigation has
-  made a dozen paid calls and produced a usable answer; losing that because a
-  citation call timed out would be a spectacularly bad trade. Every failure path
-  stores the uncited draft and records why.
+A second, structured call re-reads the loop's prose against the numbered list of
+what the run fetched, and returns it with inline `[n]` markers. The model never
+sees an evidence UUID — it cites by the seq it was shown, because opaque ids
+copied back point at nothing — and the pass can never fail the run: a dozen paid
+calls are already spent, so every failure path stores the uncited draft.
 """
 
 from __future__ import annotations
@@ -29,9 +20,8 @@ from uuid import UUID
 from cortex.llm import Schema
 from cortex.models import Evidence
 
-# Caps the LISTED evidence only: the rows all remain in the database and in the
-# trace, they simply cannot be cited. Ordering is by seq, so what survives is
-# what the run found first — which is what its narrative is built on.
+# Caps the LISTED evidence only; every row stays in the trace. Ordered by seq,
+# so what survives is what the run found first and built its narrative on.
 MAX_EVIDENCE_IN_PROMPT = 40
 
 SKIPPED_LOAD_FAILED = "evidence could not be loaded"
@@ -147,11 +137,8 @@ class CitationOutcome:
 
 MARKER_PATTERN = re.compile(r"\[(\d+)\]")
 
-# Both require a non-space character immediately before the run they collapse,
-# which confines them to gaps left mid-line and keeps them away from leading
-# indentation — a rule collapsing spaces anywhere would re-indent a nested list
-# item and turn a four-space code block into a paragraph. Trailing whitespace is
-# left alone for the same reason: two spaces at end of line is a hard break.
+# Both anchor on a non-space character, confining them to mid-line gaps: leading
+# indentation is markdown structure, and two trailing spaces are a hard break.
 SPACE_BEFORE_PUNCTUATION = re.compile(r"(\S)[ \t]+([.,;:!?)\]])")
 REPEATED_SPACE = re.compile(r"(\S)[ \t]{2,}")
 
@@ -210,22 +197,11 @@ def apply_citations(
 ) -> tuple[str, list[ResolvedCitation], int]:
     """Validate and renumber a model-produced citation draft.
 
-    A pure function over the model's output — no database, no clock — which is
-    what makes the hallucinated-citation guard testable in isolation. Three
-    things happen, in this order:
-
-    1. A citation whose `evidence_id` is not an integer in `1..evidence_count` is
-       dropped. **This is the guard**: the model is perfectly capable of citing
-       evidence [9] in a run that gathered four items. A repeated marker is a
-       contradiction — one marker cannot cite two things — so the first wins and
-       the duplicate counts as dropped.
-    2. Markers are scanned in order of appearance. One backed by a surviving
-       citation is renumbered to the next free number from 1; one backed by
-       nothing is deleted from the text. Renumbering is what makes the answer
-       read [1][2][3] and guarantees markers and citation list agree.
-    3. A citation the model listed but never placed is dropped: it cannot be
-       rendered, so it would put a row in the trace no part of the answer
-       points at.
+    Pure over the model's output, so the hallucinated-citation guard is testable
+    alone. In order: drop citations outside `1..evidence_count` and repeated
+    markers (the guard — a four-item run can still cite [9]); renumber surviving
+    markers from 1 in order of appearance and delete unbacked ones; drop
+    citations the model listed but never placed, which nothing would render.
     """
     dropped = 0
     by_marker: dict[int, DraftCitation] = {}

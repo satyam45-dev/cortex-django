@@ -1,11 +1,7 @@
 """POST /api/admin/index — queue a reindex of the vector store.
 
-Ports `internal/api/admin.go`. Queued rather than performed: a full crawl of
-three sources makes thousands of API calls and takes minutes, which is not
-something to do inside an HTTP request. `make index` is a curl at this endpoint.
-
-The user-facing path to a reindex is POST /api/documents/refresh, which carries
-a cooldown instead of an admin check.
+Queued, not performed: a full crawl of three sources takes minutes. The
+user-facing path is POST /api/documents/refresh, gated by a cooldown instead.
 """
 
 from __future__ import annotations
@@ -38,14 +34,8 @@ class IndexResponse(Schema):
 def admin_index(request: HttpRequest) -> Status[IndexResponse]:
     require_admin(request)
 
-    # Checked unconditionally and before anything is queued, NOT inside the body
-    # decode: `make index` and every CSRF payload send no body at all, so a check
-    # behind an "empty body returns early" branch never runs on the primary path.
-    #
-    # It is what keeps this POST out of the CORS-"simple" set, so a browser must
-    # preflight it. Without it, any page a developer visits while `make dev` runs
-    # can auto-submit a bodyless form at localhost and queue three paid crawls —
-    # and ALLOWED_HOSTS does not help, because the browser sends Host: localhost.
+    # Unconditional, and not inside the body decode: bodyless POSTs are the
+    # common case, and this is what forces a preflight on a cross-origin form.
     require_json(request)
 
     configured = demo_source_names()

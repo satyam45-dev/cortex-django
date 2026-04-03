@@ -1,13 +1,9 @@
 """The shared HTTP core behind Jira, Notion and Gmail.
 
-The three differ in almost everything a REST client cares about and are
-identical in the parts that are hard: retrying with backoff that honours a
-server's `Retry-After`, serializing one process's own requests against a
-per-account budget, capping how much of a response is buffered, and never
-letting a URL or a credential escape into an error string. Two hooks carry the
-variation — `authorize` and `parse_error`.
-
-Named `transport` rather than `httpx` because that is the client it is built on.
+The three differ in everything easy and agree on everything hard: backoff that
+honours `Retry-After`, a per-account request budget, a cap on buffered response
+bytes, and never letting a URL or credential into an error string. Two hooks
+carry the variation — `authorize` and `parse_error`.
 """
 
 from __future__ import annotations

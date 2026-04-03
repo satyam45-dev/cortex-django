@@ -133,9 +133,8 @@ class GmailSendEmailTool:
             "body": body,
         }
 
-        # Threading is resolved first because it supplies the defaults for the
-        # recipient and the subject: re-deriving the address is how a reply goes
-        # to the wrong person.
+        # Threading first, because it supplies the recipient and subject
+        # defaults: re-deriving the address is how a reply goes to the wrong one.
         reply_to = _text(parsed, "reply_to_message_id")
         if reply_to:
             reply = lookup_reply_context(self._client, reply_to)
@@ -193,9 +192,8 @@ def validate_send_payload(payload: dict[str, Any], config: WriteConfig) -> None:
         raise InvalidArgumentError("gmail: the message has no subject")
     payload["subject"] = subject
 
-    # These are written into the message almost verbatim and, unlike the
-    # subject, are not MIME-encoded on the way out — so a control character here
-    # ends the header and starts one of the attacker's choosing.
+    # Written in almost verbatim and, unlike the subject, never MIME-encoded, so
+    # a control character here ends the header and starts the attacker's.
     for name in ("in_reply_to", "references", "from"):
         value = str(payload.get(name) or "")
         if "\r" in value or "\n" in value:

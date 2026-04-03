@@ -106,9 +106,8 @@ def test_a_replayed_transcript_equals_the_one_the_loop_used(user: User) -> None:
         # Iteration 2 opens with the context guard shrinking the oldest result.
         ProviderStep(kind="plain", text="an earlier result, compacted"),
         ProviderStep(kind="tools", tool_calls=calls(("c6", "stub_write_tool", "{}"))),
-        # --- the run pauses here; a person decides; the run resumes ---
-        # The rebuilt transcript is still over budget, so the guard shrinks the
-        # next-oldest result before the resumed run's first turn.
+        # The run pauses here, a person decides, and the rebuilt transcript is
+        # still over budget — so the guard shrinks the next-oldest result.
         ProviderStep(kind="plain", text="another earlier result, compacted"),
         ProviderStep(kind="tools", text="Here is the draft."),
         ProviderStep(kind="tools", text="Here is the answer."),

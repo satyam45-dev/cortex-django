@@ -35,9 +35,8 @@ class MetricResult:
     passed: bool
     # The judge's reasoning, or which expected sources went unmatched.
     detail: str = ""
-    # Set when the GRADING failed rather than the agent. Kept apart from a
-    # genuine verdict so a burst of 429s on the judge model is not persisted as
-    # a quality regression.
+    # Set when the GRADING failed rather than the agent, so a burst of 429s on
+    # the judge model is not recorded as a quality regression.
     error: str = ""
 
     def as_json(self) -> dict[str, object]:

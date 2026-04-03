@@ -1,13 +1,9 @@
 """Turning a document into embeddable chunks.
 
-Ports `internal/rag/chunk.go`.
-
-The division of labour with the live tools is the point of the whole indexed
-half: a question about current state — who owns this ticket, what is its status —
-must go to Jira, because an index is stale the moment it is written. A question
-about what was written, argued or decided is better served by semantic search,
-because the agent cannot guess the keywords that happen to appear in a two-month
-old retro. Neither replaces the other.
+The division of labour with the live tools is the point of the indexed half:
+current state goes to Jira, because an index is stale the moment it is written,
+while what was written, argued or decided goes to semantic search, because
+nobody can guess the keywords in a two-month-old retro.
 """
 
 from __future__ import annotations
@@ -15,15 +11,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-# ~500 tokens is small enough that a retrieved chunk is mostly about one thing —
-# which is what makes cosine similarity meaningful — and large enough to carry a
-# whole argument rather than a fragment of one.
+# Small enough that a chunk is mostly about one thing, which is what makes
+# cosine similarity meaningful, and large enough to hold a whole argument.
 DEFAULT_CHUNK_TOKENS = 500
 
-# Chunk boundaries are arbitrary with respect to meaning: a sentence naming the
-# vendor and a sentence giving the date can land either side of a split, and
-# neither chunk would then answer "when did the vendor slip?". 10% is the usual
-# trade between that risk and paying to embed the same text twice.
+# Boundaries are arbitrary with respect to meaning — the vendor and the date can
+# land either side of one — and 10% is the usual price for insuring against it.
 DEFAULT_OVERLAP_TOKENS = 50
 
 CHARS_PER_TOKEN = 4
@@ -58,17 +51,11 @@ def estimate_tokens(text: str) -> int:
 def chunk_text(text: str, max_tokens: int, overlap_tokens: int) -> list[Chunk]:
     """Split text into overlapping chunks of at most `max_tokens`.
 
-    Paragraphs are the preferred boundary: a blank line in a Notion page or an
-    email is an author's own statement about where one idea ends, and splitting
-    there produces chunks about a single thing far more often than any
-    fixed-width window does.
-
-    **The invariant**: every returned chunk satisfies
-    `estimate_tokens(chunk.content) <= max_tokens`, overlap included. It holds
-    because the overlap allowance is reserved up front rather than appended to an
-    already-full chunk. The first chunk is therefore slightly under-filled;
-    paying that to make the cap unconditional is the trade, because a chunk over
-    the embedding model's input limit fails the whole indexing run.
+    Paragraphs are the preferred boundary: a blank line is the author's own
+    statement about where an idea ends. The invariant is that every chunk fits
+    `max_tokens` with its overlap included, which holds because the overlap is
+    reserved up front — the first chunk is under-filled to buy an unconditional
+    cap, since one oversized chunk fails the whole indexing run.
     """
     if max_tokens <= 0:
         max_tokens = DEFAULT_CHUNK_TOKENS
@@ -84,9 +71,8 @@ def chunk_text(text: str, max_tokens: int, overlap_tokens: int) -> list[Chunk]:
 
     max_chars = max_tokens * CHARS_PER_TOKEN
     overlap_chars = overlap_tokens * CHARS_PER_TOKEN
-    # What a chunk may hold besides its overlap prefix. Every segment is cut to
-    # fit it, so packing never has to reason about the prefix. It cannot go
-    # non-positive: the clamp above holds the overlap strictly below max_tokens.
+    # What a chunk holds besides its overlap prefix, so packing never reasons
+    # about that prefix; the clamp above keeps this positive.
     body_max = max_chars - overlap_chars - SEPARATOR_CHARS
 
     chunks: list[Chunk] = []

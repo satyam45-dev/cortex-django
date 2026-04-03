@@ -1,15 +1,9 @@
 """The trace: everything a run did, in one JSON document.
 
-Assembly lives here rather than in the API layer because the event payload
-shapes are defined in this package, and decoding them a second time there would
-create a parallel definition of the transcript format that drifts the first time
-a payload field is added. The handler's job is to load rows.
-
-The timeline carries each event's stored payload **verbatim**. The trace must
-carry arguments, latency and status per tool call, and those are already exactly
-what the transcript records — re-projecting them into a second shape would mean
-the trace and the replay could disagree about what happened, which defeats the
-point of having a transcript at all.
+Assembled here, not in the API layer, because the payload shapes are defined in
+this package and a second decoder there would drift. The timeline carries each
+payload verbatim for the same reason: re-projecting it lets the trace and the
+replay disagree about what happened.
 """
 
 from __future__ import annotations
@@ -86,14 +80,10 @@ def assemble_trace(
 def trace_totals(run: AgentRun, events: Sequence[RunEvent]) -> dict[str, int]:
     """Derive the run's cost.
 
-    The terminal event is authoritative where it exists — the orchestrator wrote
-    it from the state it accumulated — and the `agent_runs` row wins over that,
-    because those are the numbers the run was billed for and a summarization call
-    outside the transcript contributes to them.
-
-    Counting the events is a real fallback rather than a defensive one: a failed
-    run has no `run_finished` event at all and a run still in flight has neither,
-    which is what makes a live trace report sensible numbers instead of zeros.
+    The terminal event beats the counted events, and the `agent_runs` row beats
+    both — those are the billed numbers, and a summarization call outside the
+    transcript adds to them. Counting is a real fallback, not a defensive one:
+    a failed or in-flight run has no terminal event to read.
     """
     iterations = tool_calls = llm_calls = input_tokens = output_tokens = latency_ms = 0
 

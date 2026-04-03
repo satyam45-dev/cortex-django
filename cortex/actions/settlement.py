@@ -1,16 +1,10 @@
 """Deciding, in one place, whether a settled action releases its run.
 
-Every path that settles an action asks the same question in the same
-transaction: is anything on this run still outstanding? Under READ COMMITTED
-that question is unsafe when two actions on one run settle concurrently — each
-transaction sees its own settlement plus the OTHER row in its pre-commit state,
-so both count one outstanding action and **neither** enqueues a resume. The run
-then sits in `awaiting_approval` forever, and the expiry sweep only looks at
-pending rows, so nothing would ever find it again.
-
-Taking the per-run row lock as the FIRST statement of each settling transaction
-makes those transactions run one at a time per run. The run row rather than an
-advisory lock, so COMMIT releases it with no separate unlock to leak.
+Under READ COMMITTED, two actions settling at once each see the other's
+pre-commit state, both count one outstanding action and neither resumes — and
+the sweep only scans pending rows, so nothing finds the run again. The per-run
+row lock as the FIRST statement serializes them; the run row rather than an
+advisory lock, so COMMIT releases it with no unlock to leak.
 """
 
 from __future__ import annotations
@@ -44,13 +38,10 @@ def unsettled_count(run_id: UUID) -> int:
 def resume_if_settled(run_id: UUID) -> bool:
     """Queue the run's continuation once nothing on it is outstanding.
 
-    Asked here, before enqueueing, rather than at the start of the resume task:
-    a run that proposed two writes gets a decision on each, and enqueueing after
-    the first would queue a task whose only job is to discover it has nothing to
-    do. Asking first means at most one resume is ever queued per pause.
-
-    Must be called inside a transaction; the enqueue is deferred to commit so a
-    worker cannot start before the settlement it is based on is visible.
+    Asked before enqueueing rather than inside the resume task, so a two-write
+    run queues at most one resume instead of a task with nothing to do. Must be
+    called inside a transaction; the enqueue is deferred to commit so no worker
+    starts before the settlement it is based on is visible.
     """
     from cortex.tasks import get_enqueuer
 

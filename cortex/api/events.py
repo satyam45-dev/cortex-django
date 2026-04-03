@@ -1,16 +1,9 @@
 """GET /api/runs/{id}/events — the live Server-Sent Events stream.
 
-Ports `internal/api/events.go`. The worker is already writing every step of a run
-to `run_events`; this handler replays that table to the browser as it grows.
-
-**Polling the table** — rather than LISTEN/NOTIFY or an in-process channel — is a
-deliberate trade: the events are durable rows either way, a 400 ms poll is
-invisible next to multi-second LLM calls, and the handler works identically for a
-run executing in another process's worker.
-
-This is the one async view in the system, and it is why the stack is ASGI. Every
-ORM call inside the generator uses the async API or `sync_to_async`: a
-synchronous one would raise `SynchronousOnlyOperation`.
+The worker writes every step to `run_events`; this replays that table as it
+grows. Polling beats LISTEN/NOTIFY here: a 400 ms poll is invisible next to
+multi-second LLM calls, and it works for a run in any other process's worker.
+This is the one async view in the system, and the reason the stack is ASGI.
 """
 
 from __future__ import annotations
@@ -42,20 +35,16 @@ SSE_MAX_STREAM_AGE = 300.0
 # trace endpoint.
 CLOSING_EVENTS = frozenset({RUN_FINISHED, RUN_FAILED, RUN_PAUSED})
 
-# `awaiting_approval` counts as settled even though the run is very much not
-# finished: nothing further is written until a person decides, and that can take
-# hours — far longer than SSE_MAX_STREAM_AGE. So a paused run drains and closes,
-# the browser keeps its approval cards, and it opens a fresh stream on a decision.
+# `awaiting_approval` counts as settled: nothing more is written until a person
+# decides, which can take far longer than SSE_MAX_STREAM_AGE.
 SETTLED_STATUSES = frozenset({"completed", "failed", "awaiting_approval"})
 
 
 def render_event(seq: int, event_type: str, payload: str) -> bytes:
     """One `run_events` row in the SSE wire format.
 
-    Each data line is prefixed separately. The payload is JSON and JSON never
-    contains a raw newline, but the format must stay correct even if that
-    assumption breaks: a stray newline inside a data field desynchronizes every
-    event after it.
+    Each data line is prefixed separately: a stray newline inside a data field
+    would desynchronize every event after it.
     """
     lines = [f"id: {seq}", f"event: {event_type}"]
     lines.extend(f"data: {line}" for line in payload.split("\n"))
@@ -83,9 +72,8 @@ async def run_events_stream(request: HttpRequest, run_id: str) -> HttpResponseBa
 
     user = current_user(request)
 
-    # Ownership BEFORE any SSE header is written: the stream exposes the full
-    # transcript, so an unknown or foreign run must 404 as a plain JSON error
-    # while that is still possible.
+    # Ownership BEFORE any SSE header is written, so a foreign run still 404s as
+    # a plain JSON error rather than mid-stream.
     run = await AgentRun.objects.filter(id=parsed, conversation__user_id=user.id).afirst()
     if run is None:
         raise NotFound("run not found")
@@ -103,11 +91,8 @@ async def run_events_stream(request: HttpRequest, run_id: str) -> HttpResponseBa
 async def _events(run_id: UUID, last_seq: int, settled: bool) -> AsyncIterator[bytes]:
     """Replay `run_events` from `last_seq`, then poll until the run ends.
 
-    A terminal run can gain no more events — the terminal event and the status
-    commit in one transaction, and the claim refuses to restart a terminal run —
-    so the stream drains what exists and closes. Without that, a reconnect that
-    had already seen the terminal event would idle against a finished run until
-    the five-minute cap.
+    A terminal run can gain no more events, so the stream drains and closes;
+    otherwise a reconnect past the terminal event idles until the age cap.
     """
     started = time.monotonic()
     last_beat = started
@@ -133,7 +118,7 @@ async def _events(run_id: UUID, last_seq: int, settled: bool) -> AsyncIterator[b
                 yield b": hb\n\n"
             await asyncio.sleep(SSE_POLL_INTERVAL)
     except asyncio.CancelledError:
-        # The client disconnected. Returning closes the stream; re-raising would
-        # surface as an unhandled task exception on every closed tab.
+        # The client disconnected. Returning closes the stream; re-raising shows
+        # up as an unhandled task exception on every closed tab.
         logger.debug("events: stream cancelled", extra={"run_id": str(run_id)})
         return

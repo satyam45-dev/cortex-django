@@ -25,8 +25,7 @@ logger = logging.getLogger(__name__)
 TOOL_NAME = "search_knowledge_base"
 
 # Every result is re-sent on every later iteration, so a generous top-k is paid
-# for many times over. Eight is enough for the relevant passage to be in there
-# when the query is roughly right, and small enough that a wrong query is cheap.
+# for many times over; eight survives a roughly-right query and a wrong one.
 DEFAULT_SEARCH_LIMIT = 8
 
 # Covers BOTH the embedding call and the query.
@@ -48,11 +47,8 @@ EMPTY_INDEX = (
     "Use the live Jira, Notion and Gmail tools instead."
 )
 
-# `<=>` is cosine DISTANCE (0 = identical), so similarity is 1 - distance and the
-# ordering is ascending. The operator must match the index's vector_cosine_ops or
-# the planner silently ignores the index. The parentheses around the WHERE
-# disjunction are not decorative: the Go query omits them safely only because it
-# is the sole predicate, and any later filter would break without them.
+# `<=>` is cosine DISTANCE, so similarity is 1 - distance and the order is
+# ascending; it must match the index's vector_cosine_ops or the index is ignored.
 _SEARCH_SQL = """
 SELECT c.id AS chunk_id, c.chunk_index, c.content,
        d.id AS document_id, d.source, d.external_id, d.title, d.url, d.metadata,
@@ -118,10 +114,8 @@ class SearchKnowledgeBaseTool:
         rows = self._search(vector, source, deadline)
 
         if not rows:
-            # An empty index and an unlucky query look identical to the model, so
-            # say which this is: "nothing is indexed" is a fact about the system
-            # it should stop searching over, while "no match" is a cue to
-            # rephrase.
+            # An empty index and an unlucky query look alike to the model, but
+            # one means stop searching and the other means rephrase.
             if self._index_empty(source):
                 return ToolResult(content=EMPTY_INDEX, evidence=())
             return ToolResult(
@@ -166,10 +160,8 @@ class SearchKnowledgeBaseTool:
         try:
             vectors = self._embedder.embed([query])
         except Exception as exc:
-            # Classified, never raw. A tool error reaches tool_calls.error, the
-            # transcript, the model and the trace endpoint at once, and the
-            # provider's own string formats the request URL and the upstream
-            # body.
+            # Classified, never raw: a tool error reaches the transcript, the
+            # model and the trace, and the provider's string carries URL and body.
             logger.warning("rag: knowledge base query embedding failed", exc_info=exc)
             raise RuntimeError(f"{TOOL_NAME}: embed query: {safe_error_message(exc)}") from None
         if len(vectors) != 1 or not vectors[0]:

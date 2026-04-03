@@ -31,16 +31,10 @@ CRAWL_LEASE = timedelta(minutes=30)
 def index_source(self: Any, source: str) -> None:
     """Reindex one source.
 
-    Raising tells Celery to retry, and here that is the right default: unlike an
-    agent run, a failed crawl has usually hit a rate limit or a transient
-    upstream.
-
-    Be precise about what the retry costs, because the content-hash check is easy
-    to over-claim: it makes a retry free only for documents already **written**,
-    and `index_source` embeds the whole changed set before it writes any of it —
-    so a failure during fetch or embedding has written nothing and the retry
-    re-embeds from scratch. What genuinely bounds the damage is
-    `INDEX_MAX_DOCUMENTS`.
+    Raising retries, which is the right default here: a failed crawl has usually
+    hit a rate limit. The content-hash check makes a retry free only for
+    documents already written, and nothing is written until the whole changed set
+    is embedded — so what actually bounds the cost is `INDEX_MAX_DOCUMENTS`.
     """
     logger.info("index job started", extra={"source": source, "attempt": self.request.retries})
     indexer = build_indexer()

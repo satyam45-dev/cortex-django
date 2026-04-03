@@ -1,11 +1,8 @@
-"""Reading a request body under the transport-level rules every mutating
-endpoint shares.
+"""Reading a request body under the rules every mutating endpoint shares.
 
-The content-type check is **CSRF defence, not validation**: without it a POST is
-a CORS-"simple" request that any page the user happens to be visiting could send
-cross-origin with no preflight at all. It is a per-endpoint call rather than
-middleware so that a new mutating endpoint that forgets it is visible in its own
-handler.
+The content-type check is CSRF defence, not validation: without it a POST is a
+CORS-"simple" request any page could send cross-origin with no preflight. It is
+per-endpoint rather than middleware so a handler that forgets it shows it.
 """
 
 from __future__ import annotations

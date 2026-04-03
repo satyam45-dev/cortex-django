@@ -104,9 +104,8 @@ def test_a_settled_run_resumes_and_opens_with_the_decision(user: User) -> None:
     assert resumed["decisions"][0]["status"] == "executed"
     assert resumed["decisions"][0]["outcome"].startswith("APPROVED AND DONE")
 
-    # The first call after the pause is a resume, not a completeness check, and
-    # the decision reaches the model as an injected turn on that call — which is
-    # what makes a later replay rebuild a conversation in which it was told.
+    # The first call after the pause is a resume, and the decision reaches the
+    # model as an injected turn on it — which is what a later replay rebuilds.
     first = llm_calls(run)[-2]
     assert first["purpose"] == PURPOSE_RESUME
     injected = first["injected_messages"][0]["content"]

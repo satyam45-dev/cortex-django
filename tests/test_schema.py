@@ -20,10 +20,8 @@ from cortex.models import AgentRun, Conversation, Message, ToolCall, User
 
 pytestmark = pytest.mark.django_db
 
-# The Go implementation's table names. `sessions` is deliberately absent:
-# django.contrib.sessions provides the same design (a server-side revocable row,
-# a hashed key in the cookie) and re-implementing it would be rewriting a
-# well-tested wheel.
+# The Go implementation's table names. `sessions` is absent because
+# django.contrib.sessions already has the same server-side revocable design.
 GO_TABLES = [
     "agent_actions",
     "agent_runs",
@@ -81,14 +79,10 @@ def test_both_extensions_are_installed() -> None:
 def test_document_chunks_carries_an_hnsw_cosine_index() -> None:
     """HNSW rather than ivfflat, and cosine rather than L2 — both load-bearing.
 
-    ivfflat builds its list structure from the rows present when the index is
-    created, and this one is created on an empty table by a migration: it would
-    need a rebuild after the first crawl to be worth anything. HNSW is
-    incremental.
-
-    The opclass has to match the query operator `<=>`. An index built for a
-    different distance is silently ignored by the planner, which reads as
-    "pgvector is slow" rather than as a mistake.
+    ivfflat builds its lists from the rows present at creation, and a migration
+    creates this on an empty table, so it would need a rebuild after the first
+    crawl; HNSW is incremental. The opclass must match the `<=>` operator, or the
+    planner ignores the index and pgvector merely looks slow.
     """
     rows = scalar_rows(
         "SELECT indexdef FROM pg_indexes WHERE tablename = 'document_chunks' AND indexname = %s",

@@ -126,10 +126,8 @@ class OIDC:
         sub, email = _text(payload.get("sub")), _text(payload.get("email"))
         if not sub or not email:
             raise IDTokenError("auth: ID token carries no identity")
-        # Accounts are keyed and linked by email, so an unverified email claim is
-        # an account-takeover primitive: Google will assert addresses it has not
-        # verified, and accepting one would let that assertion capture an
-        # existing user's row — their conversations, and the key funding them.
+        # Accounts are keyed by email, and Google will assert addresses it has
+        # not verified — so an unverified claim is an account-takeover primitive.
         if payload.get("email_verified") is not True:
             raise IDTokenError("auth: ID token email is not verified")
 

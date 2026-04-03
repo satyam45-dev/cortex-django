@@ -1,11 +1,8 @@
 """Project-level 404 and 500 handlers.
 
-Ninja's exception handlers cover everything that reaches an operation, but a URL
-that matches no route at all never gets that far: Django resolves it, fails, and
-renders its own HTML page. This service has no HTML pages — `TEMPLATES` is
-empty and every client of it is a fetch call — so an HTML body is not a
-different-looking error, it is one the frontend's API client cannot read at all:
-it parses `body.error` and would instead hit a JSON decode failure.
+Ninja's handlers only cover URLs that reach an operation; anything else gets
+Django's own HTML page. This service has no HTML clients, and an HTML body is
+not a different-looking error — it is a JSON decode failure in the API client.
 """
 
 from __future__ import annotations

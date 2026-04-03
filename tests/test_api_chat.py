@@ -49,9 +49,8 @@ def test_a_question_is_persisted_and_queued(
 
     assert response.status_code == 202
     body = response.json()
-    # Exactly two keys: there is deliberately no `answer`, because a run makes a
-    # dozen LLM calls and several upstream round trips — far longer than a
-    # request should be held open.
+    # Exactly two keys, and no `answer`: a run is a dozen LLM calls, far longer
+    # than a request should be held open.
     assert set(body.keys()) == {"conversation_id", "run_id"}
 
     assert Conversation.objects.count() == 1

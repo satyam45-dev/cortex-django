@@ -17,17 +17,11 @@ logger = logging.getLogger(__name__)
 def safe_error_message(exc: BaseException | None) -> str:
     """Render `exc` as a short, classified reason that is safe to store and show.
 
-    This is not politeness, it is a leak fix. The OpenAI SDK's exception string
-    formats the full request URL and the verbatim upstream response body: a 401
-    body contains the partially-masked API key, and a proxy- or Azure-style
-    `OPENAI_BASE_URL` can carry credentials in its query string. Both would
-    otherwise land in `agent_runs.error` and in the `run_events` transcript —
-    which the trace panel exists to render, i.e. straight onto a screen.
-
-    So the original is logged and only the category is returned. `type` and
-    `code` survive because they are short enumerated identifiers
-    (`invalid_request_error`, `rate_limit_exceeded`), never free text and never
-    an echo of the request.
+    A leak fix, not politeness: the OpenAI SDK's exception string carries the
+    request URL and the verbatim response body — a 401 body holds the masked key,
+    and a proxied base URL can hold credentials — and both would land in
+    `agent_runs.error` and the trace panel. So the original is logged and only
+    `type` and `code` survive, being short enumerated identifiers.
     """
     if exc is None:
         return ""

@@ -252,9 +252,8 @@ Do not add commentary, do not draw conclusions, and do not invent anything that 
 Write dense plain text."""
 
 
-# Drives the citation pass. Deliberately narrow: a model given the whole
-# transcript and an open question rewrites the answer, and a "cited" answer whose
-# claims have drifted is worse than an uncited one.
+# Drives the citation pass, and deliberately narrow: given an open question the
+# model rewrites the answer, and drifted claims are worse than no citations.
 CITATION_INSTRUCTION = """Attach citations to the answer above. Do not change what it says.
 
 Below is every source this investigation actually read, each with a number. For each substantive

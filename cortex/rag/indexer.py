@@ -1,22 +1,12 @@
 """The indexing pipeline: fetch everything, decide what actually changed, embed
 only that, then write.
 
-Ports `internal/rag/indexer.go`. Each step earns its place.
-
-Re-indexing is meant to be cheap and frequent, so the content hash is checked
-before anything is embedded — embedding is the only part of this that costs
-money, and on a second run over unchanged data the answer is zero API calls.
-
-Embedding happens outside any transaction and in batches across documents: a
-transaction held open across a network call pins a pool connection for the length
-of the crawl, and one request per chunk turns a 400-document index into thousands
-of round trips.
-
-The write is one transaction per document, and it stores the content hash in the
-same transaction that replaces the chunks. That ordering is the important part:
-hash first and chunks second would let a failure halfway through leave a document
-marked current with no chunks behind it, and every later run would skip it — a
-document silently missing from the index forever.
+The content hash is checked before anything is embedded, so a second run over
+unchanged data costs zero API calls. Embedding happens outside any transaction
+and in batches, because holding one across a network call pins a connection for
+the whole crawl. The write is one transaction per document, storing the hash
+alongside the chunks: written separately, a half-failed document would look
+current with nothing behind it and be skipped forever after.
 """
 
 from __future__ import annotations
@@ -40,9 +30,8 @@ from cortex.tools import Document, DocumentSource
 
 logger = logging.getLogger(__name__)
 
-# The practical ceiling for the OpenAI embeddings endpoint: larger batches start
-# bumping the per-request token limit on real documents, smaller ones pay the
-# round trip more often than they need to.
+# The practical ceiling for the embeddings endpoint: larger batches bump the
+# per-request token limit on real documents, smaller ones pay the round trip.
 DEFAULT_EMBED_BATCH = 100
 EMBED_TIMEOUT = 60.0
 WRITE_TIMEOUT_MS = 30_000
@@ -205,9 +194,8 @@ class Indexer:
                 )
                 continue
             if external_id in seen:
-                # The second upsert would overwrite the first and leave orphaned
-                # chunks behind; dropping it is the honest reading of "one row
-                # per (source, external_id)".
+                # The second upsert would overwrite the first and orphan its
+                # chunks; one row per (source, external_id) means dropping it.
                 logger.warning(
                     "rag: source returned a duplicate document id",
                     extra={"source": source, "external_id": external_id},
@@ -251,9 +239,8 @@ class Indexer:
             try:
                 vectors = _bounded(partial(self._embedder.embed, batch), EMBED_TIMEOUT)
             except Exception as exc:
-                # Classified rather than wrapped: this message is stored on the
-                # task and logged, and the raw provider error formats the request
-                # URL and the upstream body.
+                # Classified, not wrapped: this is stored on the task and logged,
+                # and the raw provider error carries the URL and upstream body.
                 logger.warning(
                     "rag: embedding batch failed",
                     extra={"start": start, "end": end},
@@ -288,9 +275,8 @@ class Indexer:
                     "source_timestamp": document.timestamp,
                 },
             )
-            # Replace rather than reconcile: chunk boundaries move when the
-            # content changes, so chunk 3 of the old text and chunk 3 of the new
-            # one are not the same passage.
+            # Replace rather than reconcile: boundaries move with the content,
+            # so old chunk 3 and new chunk 3 are not the same passage.
             DocumentChunk.objects.filter(document=row).delete()
             for index, chunk in enumerate(item.chunks):
                 vector = item.vectors[index]

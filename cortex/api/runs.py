@@ -19,11 +19,9 @@ from cortex.models import AgentRun
 class RunResponse(Schema):
     """Mirrors `RunResponse` in the frozen contract.
 
-    `answer` and `error` are `string | null` there and must be **sent as null**,
-    never omitted and never `""` — a client polling this needs to tell a run
-    still working from one that finished with nothing to say. So this schema is
-    serialized with `exclude_none` off, which is Ninja's default and is the
-    reason no `exclude_none=True` appears on the operation below.
+    `answer` and `error` are sent as null, never omitted: a poller has to tell a
+    working run from one that finished with nothing to say. Hence no
+    `exclude_none` on the operation below.
     """
 
     run_id: UUID
@@ -46,9 +44,8 @@ def get_run(request: HttpRequest, run_id: str) -> RunResponse:
 
     user = current_user(request)
 
-    # Ownership is enforced in the query, not in Python. The run id comes
-    # straight from the caller, and joining through conversations is what stops
-    # this being an IDOR the moment a second user exists.
+    # Ownership in the query, not in Python: the run id is caller-supplied, and
+    # the join through conversations is what stops this being an IDOR.
     run = AgentRun.objects.filter(id=parsed, conversation__user_id=user.id).first()
     if run is None:
         # The same answer for "does not exist" and "is not yours", so the

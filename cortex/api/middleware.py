@@ -1,14 +1,9 @@
 """CORS, hand-rolled.
 
-Not `django-cors-headers`, and the reason is the policy rather than the
-dependency count: this API admits exactly one origin, by exact string match, with
-no wildcards, no regexes, no reflection of the request's own Origin, and no
-per-route variation beyond a single exemption. Everything a CORS library exists
-to make easy — origin lists, patterns, reflecting request headers — is precisely
-what this API must never do, because `Access-Control-Allow-Credentials: true`
-alongside a reflected origin hands every website the user's session.
-
-Ports the CORS half of `internal/api/middleware.go`.
+Not `django-cors-headers`, because of the policy rather than the dependency:
+this API admits exactly one origin by exact string match. Origin lists, patterns
+and reflection are what a CORS library makes easy and what this API must never
+do — a reflected origin with `Allow-Credentials: true` hands out the session.
 """
 
 from __future__ import annotations

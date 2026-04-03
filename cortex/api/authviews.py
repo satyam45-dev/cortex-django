@@ -1,15 +1,8 @@
 """The four sign-in endpoints.
 
-Ports `internal/api/auth.go`. Hand-rolled rather than configured through
-`django-allauth`, because each of the three random values this flow mints
-defends a different attack, and being able to say which is which is the point:
-
-- **state** guards the callback **request**: it proves the browser that arrives
-  back is the one that left.
-- **PKCE** guards the **code**: an intercepted authorization code is useless
-  without the verifier.
-- **nonce** guards the **ID token**: a valid token replayed from another login
-  (same client, same user) fails the nonce check.
+Hand-rolled rather than `django-allauth` because the three random values each
+defend something different: state guards the callback request, PKCE guards the
+code, and the nonce guards the ID token against replay from another login.
 """
 
 from __future__ import annotations
@@ -45,9 +38,8 @@ def google_login(request: HttpRequest) -> HttpResponse:
 
     oidc = oauth.build_oidc()
     response = HttpResponseRedirect(oidc.login_url(state, pkce, nonce))
-    # All three travel together because all three are needed on the callback and
-    # none is a secret once the flow completes. Scoped to /api/auth so it can
-    # never collide with the Gmail connect flow's cookie at /api/connections.
+    # All three together: all are needed on the callback and none is secret
+    # afterwards. Scoped to /api/auth so the Gmail connect cookie cannot collide.
     oauth.set_auth_cookie(
         response,
         request,
@@ -128,9 +120,8 @@ def _upsert(email: str, google_sub: str, name: str, picture: str) -> User:
 class MeResponse(Schema):
     """Mirrors `Me` in the frozen contract.
 
-    `name` and `avatar_url` are non-nullable there: send `""`, never `null`.
-    `provider` is optional and is **omitted** when no key is on file, which is
-    what `exclude_none` on the operation below does.
+    `name` and `avatar_url` are non-nullable: send `""`, never `null`. `provider`
+    is omitted when no key is on file — that is what `exclude_none` below does.
     """
 
     email: str

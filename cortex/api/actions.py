@@ -1,20 +1,9 @@
 """The approval endpoints: the human half of the write gate.
 
-Three handlers, and between them they are the only way a write ever happens.
-Two properties are load-bearing:
-
-* **Ownership is a predicate in the queryset**, not a check in Python. Every one
-  of these takes a caller-supplied UUID, and an `agent_actions` row is permission
-  to send mail from somebody's account; a forgotten Python-side check would be an
-  access-control hole with a very direct consequence.
-* **Approving does not perform the write.** It records the decision and queues a
-  task, inside one transaction. A handler that sent the email inline would send a
-  second one on every retried or double-clicked request, and there would be
-  nothing to compare-and-set against.
-
-The audit list is read-only by design. An executed write cannot be undone from
-here or anywhere else — the record of what happened is the recourse, which is
-exactly why the record is complete.
+Two properties are load-bearing. Ownership is a predicate in the queryset, never
+a Python-side check, because an `agent_actions` row is permission to send mail
+from somebody's account. And approving only records the decision and queues a
+task — a handler that sent inline would resend on every retried request.
 """
 
 from __future__ import annotations
@@ -58,10 +47,8 @@ EXPIRED_CONFLICT = "this request expired before it was decided, so it can no lon
 class ActionResponse(Schema):
     """One action as the API reports it, mirroring `AgentAction` in `types.ts`.
 
-    Both payloads are sent in full, and that is the point of the whole feature:
-    the approval card renders the proposal field by field, and the audit view
-    shows what was proposed beside what was approved so a reader can see whether
-    a person changed it.
+    Both payloads are sent in full so the audit view can show what was proposed
+    beside what was approved, and a reader can see whether a person changed it.
     """
 
     id: UUID
@@ -78,12 +65,10 @@ class ActionResponse(Schema):
     decided_at: datetime | None = None
     executed_at: datetime | None = None
     decided_by: UUID | None = None
-    # Computed, not stored, so the UI never has to diff two JSON documents to
-    # answer the question an auditor asks first.
+    # Computed, not stored, so the UI never diffs two JSON documents itself.
     edited: bool
-    # Still pending and not yet expired — the only state in which the approve
-    # and reject buttons do anything. Computed here against the same TTL the
-    # approve query enforces, instead of the browser guessing from a timestamp.
+    # Pending and not yet expired, against the same TTL the approve query
+    # enforces, instead of the browser guessing from a timestamp.
     editable: bool
 
 
@@ -110,12 +95,8 @@ def list_actions(request: HttpRequest, limit: str | None = None) -> ActionsRespo
 def approve_action(request: HttpRequest, action_id: str) -> ActionResponse:
     """Record a human's approval and queue the write.
 
-    The body is optional: omitted means "approve exactly what was proposed",
-    which must not require the client to echo the payload back — a round trip
-    through a JSON serialiser is how a payload gets subtly changed by accident.
-    So a content type is required only when a body was actually sent; every
-    other mutating endpoint guards it unconditionally, and the endpoint that
-    sends email should not be the exception.
+    An omitted body means "approve exactly what was proposed", so the client
+    never echoes the payload back through a serialiser that could alter it.
     """
     user = require_human(request)
     if request.headers.get("Content-Type"):
@@ -128,18 +109,14 @@ def approve_action(request: HttpRequest, action_id: str) -> ActionResponse:
         body = parse_json_object(raw)
         supplied = body.get("final_payload")
         if supplied is not None:
-            # An object specifically, not merely valid JSON: every write payload
-            # is an object, and accepting a bare number or string would store
-            # something that only fails to decode later — after a person has
-            # already approved it, which is the worst possible moment.
+            # An object, not merely valid JSON: a bare scalar would only fail
+            # to decode later, after a person has already approved it.
             if not isinstance(supplied, dict):
                 raise BadRequest("final_payload must be a JSON object")
             final_payload = supplied
 
-    # Read first, scoped by user, so ownership is checked before anything else
-    # and a foreign row is indistinguishable from a nonexistent one. Reading then
-    # writing is not a race: the approve UPDATE re-checks the status in its own
-    # predicate, so a decision landing in between makes this one lose cleanly.
+    # Scoped by user, so a foreign row is indistinguishable from a missing one.
+    # Not a read-then-write race: the approve UPDATE re-checks the status itself.
     existing = AgentAction.objects.filter(id=identifier, user_id=user.id).first()
     if existing is None:
         raise NotFound(NO_SUCH_ACTION)
@@ -152,9 +129,8 @@ def approve_action(request: HttpRequest, action_id: str) -> ActionResponse:
             identifier, user.id, final_payload, cutoff(settings.ACTION_TTL, timezone.now())
         )
         if decided is None:
-            # Reported outside this transaction: `_undecidable` may need to mark
-            # the row expired, and raising from in here would roll that back
-            # along with everything else.
+            # Reported outside this transaction: `_undecidable` may mark the row
+            # expired, and raising from in here would roll that back too.
             edited = False
         else:
             edited = _edited(decided)
@@ -168,10 +144,8 @@ def approve_action(request: HttpRequest, action_id: str) -> ActionResponse:
                 decided.decided_at or timezone.now(),
                 edited,
             )
-            # Deferred to commit because Celery cannot enqueue inside our
-            # transaction: the task can never start before the approval is
-            # visible, and the opposite window — a commit with no queued task —
-            # is what the sweep's orphaned-approval backstop closes.
+            # Deferred so the task can never start before the approval is
+            # visible; the reverse window is what the sweep's backstop closes.
             transaction.on_commit(lambda: enqueuer.enqueue_execute_write(identifier))
 
     if decided is None:
@@ -193,10 +167,8 @@ def approve_action(request: HttpRequest, action_id: str) -> ActionResponse:
 def reject_action(request: HttpRequest, action_id: str) -> ActionResponse:
     """Record a human's rejection, with the reason the agent answers around.
 
-    The reason is not ceremony: it is the only thing the agent has to work with.
-    Told "rejected" it can do nothing but stop; told "we already emailed them
-    yesterday" it can answer the question properly. So a body is mandatory here,
-    and so is its content type.
+    Told "rejected" the agent can only stop; told "we already emailed them
+    yesterday" it can answer properly — so the body and its type are mandatory.
     """
     user = require_human(request)
     _require_json(request)
@@ -250,14 +222,9 @@ def _require_json(request: HttpRequest) -> None:
 def require_human(request: HttpRequest) -> AuthUser:
     """Refuse the static operator token on a decision endpoint.
 
-    The one guarantee in the approval design that is NOT configurable is that a
-    write happens only after a person read the payload and approved it. The
-    bearer token is a shared machine credential — documented for `make index`,
-    carried by scripts, present in shell history — and admitting it here would
-    let a token holder enable writes, drive a proposal onto the queue and approve
-    it with an arbitrary payload, all recorded as the operator's own decision. No
-    human would have seen anything. Being admin is not the point; being a person
-    is, so this is checked separately from `is_admin`.
+    The bearer token is a shared machine credential, so admitting it would let a
+    token holder propose and approve a write with no person ever seeing it.
+    Being a person is the point, not being admin — hence separate from is_admin.
     """
     user = current_user(request)
     if user.is_machine:
@@ -272,9 +239,8 @@ def require_human(request: HttpRequest) -> AuthUser:
 def _undecidable(action_id: UUID, user_id: UUID) -> ApiError:
     """Say which of the three reasons a decision matched no row.
 
-    Worth the extra read: "conflict" alone leaves a person staring at a button
-    that did nothing, while "somebody already approved this" and "this expired
-    yesterday" are different situations with different next steps.
+    Worth the extra read: "already approved" and "expired yesterday" are
+    different situations with different next steps, and "conflict" says neither.
     """
     row = AgentAction.objects.filter(id=action_id, user_id=user_id).first()
     if row is None:
@@ -282,10 +248,8 @@ def _undecidable(action_id: UUID, user_id: UUID) -> ApiError:
     if row.status != STATUS_PENDING:
         return Conflict(f"this request has already been decided ({row.status})")
 
-    # Still pending, so the status guard was not what refused: the age was. The
-    # row is marked expired rather than merely refused, because a row left
-    # pending is one that a clock skew, a widened ACTION_TTL or a restart with
-    # different config could find decidable again.
+    # Still pending, so the age refused it. Marked expired rather than merely
+    # refused: a widened ACTION_TTL would otherwise find it decidable again.
     _expire_stale(action_id)
     return Conflict(EXPIRED_CONFLICT)
 
@@ -293,27 +257,23 @@ def _undecidable(action_id: UUID, user_id: UUID) -> ApiError:
 def _expire_stale(action_id: UUID) -> None:
     """Mark a pending-but-overdue proposal expired and release its run.
 
-    The marking cannot be done on its own: the periodic sweep only looks at
-    pending rows, so a row moved to `expired` without its run being released
-    would leave that run parked in `awaiting_approval` with nothing left in the
-    system able to find it. So this takes the same three steps the sweep takes,
-    in one transaction.
+    Both halves, in one transaction: the sweep only scans pending rows, so a row
+    expired without releasing its run parks that run where nothing can find it.
     """
     try:
         with transaction.atomic():
             gone = action_store.expire(action_id)
             if gone is None:
-                # Decided in the moment between the refusal and this update:
-                # somebody else's successful decision, nothing to correct.
+                # Decided between the refusal and this update — somebody else's
+                # successful decision, nothing to correct.
                 return
             from cortex.actions import EXPIRED_OBSERVATION
 
             record_action_failed(gone.agent_run_id, gone.id, gone.action, EXPIRED_OBSERVATION)
             resume_if_settled(gone.agent_run_id)
     except Exception:
-        # The refusal still stands — the age check already rejected the approval
-        # and nothing was queued. Only the bookkeeping failed, so it is logged
-        # rather than turned into a 500 suggesting the write might yet happen.
+        # The refusal stands and nothing was queued; only the bookkeeping failed,
+        # so logging beats a 500 that suggests the write might yet happen.
         logger.exception(
             "actions: could not mark a refused approval expired",
             extra={"action_id": str(action_id)},

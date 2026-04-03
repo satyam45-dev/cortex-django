@@ -1,13 +1,10 @@
 """The Jira write surface: create, update, comment, transition. Four tools, none
 of which changes anything.
 
-Each validates against the live project — does this issue type exist here, is
-this transition available from where the issue sits — and returns the finished
-request as a proposal. Those checks are reads, which is why they are allowed
-before approval: an issue type Jira will refuse should come back to the model as
-a correctable mistake, not as a failure after a person already approved it.
-
-There is deliberately no delete tool, and no way to reach one.
+Each validates against the live project and returns the finished request as a
+proposal. Those checks are reads, so they run before approval: an issue type
+Jira will refuse should reach the model as a correctable mistake, not as a
+failure after a person approved it. There is no delete tool, and no way to one.
 """
 
 from __future__ import annotations

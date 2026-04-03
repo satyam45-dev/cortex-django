@@ -1,13 +1,9 @@
 """The write half of the tool contract: what performs an approved write.
 
-A read tool answers a question; a write tool changes something somebody else
-depends on, and the two cannot share an execution model. A write `Tool.execute`
-performs NOTHING — it validates and returns a `Proposal`. Only a `Writer`, held
-by the execution task and never by the loop, touches an upstream system.
-
-`Writer` lives in its own module, away from `Tool`, so "the agent loop cannot
-cause a side effect" is structural: the orchestrator is handed a `Registry` of
-tools and has no import path to anything here.
+A write `Tool.execute` performs nothing — it validates and returns a `Proposal`.
+Only a `Writer`, held by the execution task and never by the loop, touches an
+upstream system, and it lives in its own module so that "the loop cannot cause
+a side effect" is structural rather than a convention.
 """
 
 from __future__ import annotations

@@ -25,9 +25,8 @@ from cortex.tasks.names import AGENT_RUN_QUEUE, AGENT_RUN_TASK, REAP_PENDING_RUN
 
 logger = logging.getLogger(__name__)
 
-# The text a reaped run carries. Deliberately user-facing and actionable: the
-# failure this contains is a question that would otherwise hang forever, and a
-# visible error a person can act on is strictly better than a spinner.
+# User-facing and actionable on purpose: the alternative to this text is a
+# question that hangs forever behind a spinner.
 REAPED_ERROR = "this question was never picked up by a worker — please ask it again"
 
 
@@ -35,19 +34,14 @@ REAPED_ERROR = "this question was never picked up by a worker — please ask it 
 def agent_run(self: Any, run_id: str) -> None:
     """Run the agent loop for one run.
 
-    Raising tells Celery to retry. The orchestrator only does that when it could
-    not *record* an outcome — an ordinary failure is already written to
-    `agent_runs` as `failed` and returns normally, because a retry would spend
-    money again to reach the same place.
-
-    Re-delivery is safe because the orchestrator claims its run with a
-    conditional UPDATE: a second attempt on a run that already finished matches
-    zero rows and returns.
+    Raising retries, and the orchestrator only raises when it could not *record*
+    an outcome — an ordinary failure is already `failed` in `agent_runs`, and a
+    retry would spend money to reach the same place. Re-delivery is safe: the
+    conditional claim matches zero rows on a run that already finished.
     """
     logger.info("agent run task started", extra={"run_id": run_id, "attempt": self.request.retries})
-    # The worker is the one process that runs on real users' credentials, so it
-    # is the one that passes the per-user factories: every run is billed to its
-    # owner's own key and answers from their own connected sources.
+    # The worker is the one process running on real users' credentials, so it
+    # passes the per-user factories: own key, own connected sources.
     run_agent(
         UUID(run_id),
         provider_for_user=provider_for_user,
@@ -59,14 +53,9 @@ def agent_run(self: Any, run_id: str) -> None:
 def reap_pending_runs() -> int:
     """Fail runs that were committed but never queued.
 
-    This task has no counterpart in the Go build, and it exists solely because
-    Celery lost the transactional enqueue: the broker is a different system from
-    the database, so the enqueue is a second write and a process death between
-    COMMIT and that write leaves a `pending` run nothing will ever pick up.
-
-    A conditional UPDATE rather than a read-then-write, for the same reason the
-    claim is: a run that a worker picks up in the same instant this sweep runs
-    is already `running` and matches nothing here.
+    Exists because the enqueue is not transactional: a death between COMMIT and
+    the broker call leaves a `pending` run nothing will pick up. A conditional
+    UPDATE, so a run a worker claims in the same instant matches nothing here.
     """
     cutoff = timezone.now() - settings.PENDING_RUN_TIMEOUT
     reaped = AgentRun.objects.filter(status="pending", created_at__lt=cutoff).update(

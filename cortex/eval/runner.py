@@ -1,12 +1,9 @@
 """Running the cases through the real agent, and grading what they produced.
 
-The orchestrator is driven directly rather than through Celery: queue semantics
-are not what an eval measures, and the graded artefact — the run, its evidence,
-its citations and its tool calls — is identical either way.
-
-Runs are created as a dedicated eval user against the demo registry and the
-server's own key: an eval is a server-initiated operation, so it never bills a
-user's key and its conversations never appear in anybody's list.
+The orchestrator is driven directly rather than through Celery, since queue
+semantics are not what an eval measures and the graded artefact is identical.
+Runs belong to a dedicated eval user on the server's own key, so an eval never
+bills anybody and its conversations appear in nobody's list.
 """
 
 from __future__ import annotations
@@ -103,9 +100,8 @@ class Runner:
         result.run_id = run_id
 
         try:
-            # The same call the Celery worker makes. It returns an error only
-            # when the outcome could not be recorded; an ordinary failure is
-            # already on the row and is graded below like any other outcome.
+            # The same call the Celery worker makes; it raises only when the
+            # outcome could not be recorded, and failures grade like any other.
             self.orchestrator.run(run_id)
         except Exception as exc:
             logger.exception("eval: agent run unrecordable", extra={"case": case.id})
