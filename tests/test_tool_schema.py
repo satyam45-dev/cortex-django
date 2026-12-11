@@ -1,6 +1,6 @@
-"""Argument validation and canonical JSON — both read by the model, not a
-person: a message has to name the argument, and a key has to collapse two
-spellings of the same call into one string."""
+"""Argument validation and canonical JSON — both read by the model, not a person: a message has
+to name the argument, and a key has to collapse two spellings of the same call into one
+"""
 
 from __future__ import annotations
 

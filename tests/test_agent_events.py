@@ -121,11 +121,7 @@ def test_normalize_args_always_yields_storable_json(raw: str, expected: Any) -> 
 
 
 def rebuild(run: AgentRun) -> tuple[str, list[LLMMessage]]:
-    """Rebuild the transcript from the events alone.
-
-    The real reconstruction ships with pause/resume; this is the payload-shape
-    precondition it depends on.
-    """
+    """Rebuild the transcript from the events alone."""
     system = ""
     messages: list[LLMMessage] = []
     for event in RunEvent.objects.filter(agent_run=run).order_by("seq"):

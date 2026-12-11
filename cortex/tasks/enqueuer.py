@@ -1,13 +1,4 @@
-"""The enqueue side of the job system.
-
-The `Enqueuer` indirection keeps the API layer off the queue implementation and
-lets a handler test drive the failure path with a fake that raises.
-
-Celery cannot enqueue inside our transaction — the broker is a different system
-— so every call site wraps this in `transaction.on_commit`. That narrows the
-window without closing it: a death between COMMIT and the broker call leaves a
-`pending` run, which is what the pending-run reaper exists to contain.
-"""
+"""The enqueue side of the job system."""
 
 from __future__ import annotations
 
@@ -44,14 +35,7 @@ class Enqueuer(Protocol):
 
 
 class CeleryEnqueuer:
-    """The only implementation that touches Celery.
-
-    Every method dispatches by task *name* through `send_task` rather than by
-    importing the task function. That is deliberate: importing a task module
-    here would drag the orchestrator, the provider and the tool registry into
-    the import graph of anything that merely wants to queue work — including the
-    API process, which never executes a task.
-    """
+    """The only implementation that touches Celery."""
 
     def enqueue_agent_run(self, run_id: UUID) -> None:
         self._send(AGENT_RUN_TASK, AGENT_RUN_QUEUE, str(run_id))
@@ -68,11 +52,7 @@ class CeleryEnqueuer:
         self._send(RESUME_RUN_TASK, AGENT_RUN_QUEUE, str(run_id))
 
     def newest_finalized_index_job(self) -> datetime | None:
-        """When the most recent indexing crawl last finalized.
-
-        River exposed its own `river_job` table for this; Celery has no
-        equivalent, so the marker is a row the `index_source` task writes itself.
-        """
+        """When the most recent indexing crawl last finalized."""
         from cortex.models import IndexJob
 
         return (

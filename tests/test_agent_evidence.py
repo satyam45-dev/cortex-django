@@ -1,9 +1,4 @@
-"""Evidence rows and the `tool_calls` projection.
-
-The properties under test are the two the citation pass depends on: a run's
-evidence is numbered 1..N in discovery order, and the same document surfaced
-twice keeps the number it already has.
-"""
+"""Evidence rows and the `tool_calls` projection."""
 
 from __future__ import annotations
 
@@ -134,9 +129,7 @@ def drive(run: AgentRun, provider: FakeProvider, *tools: Any) -> None:
 
 
 def test_a_cache_hit_still_records_a_tool_call_row_with_its_evidence(user: User) -> None:
-    """The second, identical call is served from the cache — but a row claiming
-    zero evidence for a call that handed the model a document would make the
-    trace lie, and re-registering adds no rows."""
+    """A cached repeat call must not record zero evidence, and re-registering adds no rows."""
     run = a_run(user)
     tool = StubTool(
         behaviour=lambda args: ToolResult(content="ATLAS-1 is blocked", evidence=(evidence(),))

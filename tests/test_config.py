@@ -1,10 +1,4 @@
-"""The fail-fast configuration loader.
-
-One missing variable per restart turns first-run setup into a guessing loop, so
-the loader collects every failure and raises once. These tests reload
-`config.settings.base` under a substituted environment with the `.env` loader
-stubbed out — it would otherwise setdefault the missing variables back in.
-"""
+"""The fail-fast configuration loader."""
 
 from __future__ import annotations
 
@@ -41,12 +35,7 @@ def load_base(environ: dict[str, str]) -> ModuleType:
 
 @pytest.fixture(autouse=True)
 def restore_base_settings() -> Iterator[None]:
-    """Put the module back the way the rest of the suite expects it.
-
-    Reloading is a module-level side effect. Without this, a test that loaded a
-    deliberately broken configuration would leave the broken module in
-    `sys.modules` for everything that runs after it.
-    """
+    """Put the module back the way the rest of the suite expects it."""
     yield
     importlib.reload(base_settings)
 
@@ -131,12 +120,7 @@ def test_encryption_secret_must_decode_to_thirty_two_bytes(secret: str) -> None:
 
 
 def test_encryption_secret_accepts_both_the_hex_and_base64_encodings() -> None:
-    """The two backends must derive the same key bytes from the same string.
-
-    The Go implementation takes 64 hex characters; this repo documents base64.
-    Both have to decode to the same 32 bytes, or a credential written by one
-    backend cannot be decrypted by the other.
-    """
+    """The two backends must derive the same key bytes from the same string."""
     hex_key = "00" * 32
     module = load_base({**VALID_ENV, "LLM_KEY_ENCRYPTION_SECRET": hex_key})
     module.raise_for_errors()
@@ -150,12 +134,7 @@ def test_encryption_secret_accepts_both_the_hex_and_base64_encodings() -> None:
 
 
 def test_production_settings_refuse_to_import_with_debug_on() -> None:
-    """`prod.py` must not merely default DEBUG off — it must refuse the setting.
-
-    Imported inside the patched environment rather than at the top of the file:
-    the module raises on import by design, so importing it the ordinary way
-    would fail collection instead of asserting anything.
-    """
+    """`prod.py` must not merely default DEBUG off — it must refuse the setting."""
     load_base({**VALID_ENV, "DJANGO_DEBUG": "true"})
     sys.modules.pop("config.settings.prod", None)
     try:
@@ -170,9 +149,7 @@ def test_production_settings_refuse_to_import_with_debug_on() -> None:
 
 
 def test_production_settings_require_a_secure_session_cookie() -> None:
-    """A SameSite=None cookie without Secure is dropped by every browser, which
-    presents as "login is broken" rather than as a cookie policy — so the
-    setting is refused at import instead of failing silently at runtime."""
+    """SameSite=None without Secure is dropped by browsers, so it is refused at import."""
     load_base(dict(VALID_ENV))
     sys.modules.pop("config.settings.prod", None)
     try:
@@ -240,9 +217,9 @@ def test_demo_gmail_with_a_query_scope_loads() -> None:
 
 
 def test_a_deployment_with_no_demo_sources_needs_no_pins() -> None:
-    """A pin for a source that is not configured protects nothing, and
-    demanding it would make a demo-less deployment carry settings that do not
-    apply to it."""
+    """A pin for a source that is not configured protects nothing, and demanding it would make a
+    demo-less deployment carry settings that do not apply to it.
+    """
     module = load_base(VALID_ENV)
 
     module.raise_for_errors()

@@ -1,11 +1,4 @@
-"""Deployed settings.
-
-Two invariants are enforced here rather than documented, because both are
-silent when wrong: DEBUG leaks stack traces and settings into HTTP responses,
-and a non-Secure session cookie is refused outright by browsers when
-SameSite=None — which presents as "login is broken" rather than as a cookie
-policy.
-"""
+"""Deployed settings."""
 
 from django.core.exceptions import ImproperlyConfigured
 

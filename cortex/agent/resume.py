@@ -1,9 +1,4 @@
-"""Resuming a run that paused for approval.
-
-A paused run has no in-process state — its worker was released hours ago, maybe
-on a machine that no longer exists. So resuming rebuilds the conversation from
-`run_events`, which is why that log is reconstructable by design.
-"""
+"""Resuming a run that paused for approval."""
 
 from __future__ import annotations
 
@@ -73,12 +68,7 @@ def decisions_to_report(
 
 
 def decision_sentence(row: AgentAction) -> str:
-    """Render one decided action as the sentence the model reads.
-
-    Prose rather than a status code, because it goes into the transcript and the
-    model's answer relays it to a person: "the human rejected this" produces a
-    better answer than "status=rejected".
-    """
+    """Render one decided action as the sentence the model reads."""
     summary = proposal_summary(row)
 
     if row.status == STATUS_EXECUTED:
@@ -126,14 +116,7 @@ def decision_sentence(row: AgentAction) -> str:
 
 
 def untrusted_inline(text: str) -> str:
-    """Render third-party text for use inside a Cortex-owned sentence.
-
-    The resume turn is ours but delivered in the user role, and quotes text an
-    attacker can write — a crafted mail subject arrives inside an
-    instruction-shaped turn. So whitespace is flattened, because newlines
-    impersonate the surrounding "- DECISION — …" lines, and anything tag-shaped
-    loses its angle bracket, because it would otherwise forge a fence.
-    """
+    """Render third-party text for use inside a Cortex-owned sentence."""
     flat = " ".join(text.split())
     flat = TAG_LIKE.sub(lambda match: "‹" + match.group()[1:], flat)  # noqa: RUF001
     # Sliced by CHARACTER, never by byte: a byte slice can cut a multi-byte
@@ -144,13 +127,7 @@ def untrusted_inline(text: str) -> str:
 
 
 def proposal_summary(row: AgentAction) -> str:
-    """Recover the human-readable summary of what was proposed.
-
-    Read back out of the stored payload rather than kept in its own column: the
-    payload is the authoritative record, and a summary column could drift from it
-    once a human edits the payload. The action name is the fallback — ugly, but
-    never wrong.
-    """
+    """Recover the human-readable summary of what was proposed."""
     payload = row.proposed_payload if isinstance(row.proposed_payload, dict) else {}
 
     subject = payload.get("subject")
@@ -172,12 +149,7 @@ def proposal_summary(row: AgentAction) -> str:
 
 
 def payload_edited(row: AgentAction) -> bool:
-    """Whether the approved payload differs from the proposal.
-
-    Compared canonicalized, so a client that re-serialised the payload with
-    different key ordering or whitespace — which every JSON library does
-    differently — is not recorded as having edited it.
-    """
+    """Whether the approved payload differs from the proposal."""
     if row.final_payload is None:
         return False
     try:

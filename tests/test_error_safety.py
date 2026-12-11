@@ -1,10 +1,4 @@
-"""Nothing a failure writes down may carry a URL, a host or a credential.
-
-Four places a raw error can reach a persisted or served field — `agent_runs.error`,
-`run_events` payloads, `tool_calls.error` and `agent_actions.error` — plus the
-trace endpoint's rendering of all four. This drives a run whose provider, whose
-transport and whose upstream all fail, and greps every string that survived.
-"""
+"""Nothing a failure writes down may carry a URL, a host or a credential."""
 
 from __future__ import annotations
 

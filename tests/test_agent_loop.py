@@ -1,9 +1,4 @@
-"""The agent loop, driven by a scripted provider and stub tools.
-
-The governing property under test is that no failure ends a run: an unknown
-tool, bad arguments, a raising tool, an oversized result and a repeated call all
-become observations the model reads and can recover from.
-"""
+"""The agent loop, driven by a scripted provider and stub tools."""
 
 from __future__ import annotations
 
@@ -652,9 +647,9 @@ def test_the_completeness_check_fires_exactly_once(user: User) -> None:
 
 
 def test_the_draft_and_the_instruction_are_injected_not_appended(user: User) -> None:
-    """Appending the draft directly would put it in the transcript the model
-    sees but in no event payload, and a replay would lose the very answer the
-    check was reviewing."""
+    """Appending the draft directly would put it in the transcript the model sees but in no event
+    payload, and a replay would lose the very answer the check was reviewing.
+    """
     run = a_run(user)
     provider = FakeProvider(
         ProviderStep(kind="tools", text="first draft"),

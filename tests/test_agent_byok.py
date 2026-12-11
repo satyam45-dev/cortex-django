@@ -1,10 +1,4 @@
-"""Each run is billed to its owner's own key.
-
-The property that matters most here is a negative one: there is no fallback to
-the server's provider. A user's missing key must never quietly spend the
-operator's money, so the server provider is scripted to answer and every test
-asserts it was never asked.
-"""
+"""Each run is billed to its owner's own key."""
 
 from __future__ import annotations
 

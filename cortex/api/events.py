@@ -1,10 +1,4 @@
-"""GET /api/runs/{id}/events — the live Server-Sent Events stream.
-
-The worker writes every step to `run_events`; this replays that table as it
-grows. Polling beats LISTEN/NOTIFY here: a 400 ms poll is invisible next to
-multi-second LLM calls, and it works for a run in any other process's worker.
-This is the one async view in the system, and the reason the stack is ASGI.
-"""
+"""GET /api/runs/{id}/events — the live Server-Sent Events stream."""
 
 from __future__ import annotations
 
@@ -41,20 +35,14 @@ SETTLED_STATUSES = frozenset({"completed", "failed", "awaiting_approval"})
 
 
 def render_event(seq: int, event_type: str, payload: str) -> bytes:
-    """One `run_events` row in the SSE wire format.
-
-    Each data line is prefixed separately: a stray newline inside a data field
-    would desynchronize every event after it.
-    """
+    """One `run_events` row in the SSE wire format."""
     lines = [f"id: {seq}", f"event: {event_type}"]
     lines.extend(f"data: {line}" for line in payload.split("\n"))
     return ("\n".join(lines) + "\n\n").encode()
 
 
 def last_event_id(request: HttpRequest) -> int:
-    """The seq the client saw last, from the header `EventSource` sends on
-    reconnect. Zero — start from the beginning — for a first connect or an
-    unparseable value, so first attach and resume are the same query."""
+    """The seq the client saw last, from the header `EventSource` sends on reconnect."""
     raw = request.headers.get("Last-Event-ID", "").strip()
     try:
         seq = int(raw)
@@ -89,11 +77,7 @@ async def run_events_stream(request: HttpRequest, run_id: str) -> HttpResponseBa
 
 
 async def _events(run_id: UUID, last_seq: int, settled: bool) -> AsyncIterator[bytes]:
-    """Replay `run_events` from `last_seq`, then poll until the run ends.
-
-    A terminal run can gain no more events, so the stream drains and closes;
-    otherwise a reconnect past the terminal event idles until the age cap.
-    """
+    """Replay `run_events` from `last_seq`, then poll until the run ends."""
     started = time.monotonic()
     last_beat = started
     try:

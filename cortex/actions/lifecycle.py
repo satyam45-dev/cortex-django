@@ -1,10 +1,5 @@
-"""The lifecycle of a proposed write: statuses, legal transitions, the key that
-makes a proposal deduplicable, and the registry resolving an action to its writer.
-
-A leaf module on purpose: the loop proposes, the handlers decide and a task
-executes, and all three must agree on what "approved" means without importing
-each other. The invariant — at most once, and only after a human said so — is
-enforced by conditional UPDATEs, so the database decides who wins a race.
+"""The lifecycle of a proposed write: statuses, legal transitions, the key that makes a proposal
+deduplicable, and the registry resolving an action to its writer.
 """
 
 from __future__ import annotations
@@ -62,13 +57,7 @@ def terminal(status: str) -> bool:
 
 
 def idempotency_key(run_id: UUID, action: str, payload: str) -> str:
-    """The unique key for a proposal, derived from its content.
-
-    A retried run re-proposing the same write collides with the original instead
-    of queueing a second approval — with a random key a diligent human approving
-    both would send two copies. The run id is part of it on purpose: the same
-    email proposed by a genuinely later run is a different intent.
-    """
+    """The unique key for a proposal, derived from its content."""
     material = f"{run_id}|{action}|{canonical_json(payload)}"
     return sha256(material.encode()).hexdigest()
 
@@ -87,23 +76,14 @@ def expired(proposed_at: datetime, ttl: timedelta, now: datetime) -> bool:
 
 
 def cutoff(ttl: timedelta, now: datetime) -> datetime:
-    """The oldest `proposed_at` a pending action may have and still be decidable.
-
-    Passed to the approve query so the TTL check and the status check are one
-    predicate: checked in a separate SELECT, a row could expire in the window
-    between the check and the write.
-    """
+    """The oldest `proposed_at` a pending action may have and still be decidable."""
     if ttl <= timedelta(0):
         return datetime.min.replace(tzinfo=now.tzinfo)
     return now - ttl
 
 
 class ActionRegistry:
-    """Resolves an approved action name to the `Writer` that performs it.
-
-    Built per user at execution time: a `Writer` holds that user's credentials,
-    so it cannot be shared or cached across users.
-    """
+    """Resolves an approved action name to the `Writer` that performs it."""
 
     def __init__(self, *writers: Writer) -> None:
         """Duplicate action names are a wiring mistake that would silently

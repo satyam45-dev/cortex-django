@@ -30,13 +30,7 @@ def snippet_around(content: str, query: str) -> str:
 
 
 def index_fold(haystack: str, needle: str) -> int:
-    """The index of the first case-insensitive occurrence of `needle`, or -1.
-
-    Folded per character rather than by lowering the whole string: `str.lower()`
-    changes the LENGTH of a handful of code points (İ becomes two characters), so
-    an index found in a lowered copy can point into the wrong place in the
-    original. Per character it is the 1:1 mapping the Go version relies on.
-    """
+    """The index of the first case-insensitive occurrence of `needle`, or -1."""
     span = len(needle)
     if not span or span > len(haystack):
         return -1

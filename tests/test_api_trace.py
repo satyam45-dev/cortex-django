@@ -1,9 +1,4 @@
-"""`assemble_trace` and GET /api/runs/{id}/trace.
-
-Nullable fields are asserted as `"key" in body and body["key"] is None`: the
-client declares them `string | null`, and both an omitted key and `""` erase the
-distinction the contract exists to preserve.
-"""
+"""`assemble_trace` and GET /api/runs/{id}/trace."""
 
 from __future__ import annotations
 

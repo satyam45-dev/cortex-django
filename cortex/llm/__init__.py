@@ -1,10 +1,4 @@
-"""LLM provider contract, the OpenAI implementation, and the scripted fake.
-
-Importing names here rather than from the submodules keeps the rest of the
-codebase on one import line and makes the package boundary the thing that is
-depended on — which is what lets the provider be swapped without touching a
-caller.
-"""
+"""LLM provider contract, the OpenAI implementation, and the scripted fake."""
 
 from cortex.llm.errors import safe_error_message
 from cortex.llm.factory import build_provider

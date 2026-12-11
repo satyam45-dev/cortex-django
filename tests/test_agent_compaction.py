@@ -1,11 +1,4 @@
-"""The context guard: shrinking old observations before they are paid for again.
-
-A tool result is not paid for once — it stays in the transcript and is re-sent on
-every later iteration — so an investigation that reads five long documents can
-price itself out of its own budget. The guard rewrites the oldest observations
-and records the replacement verbatim, so the replay invariant survives the
-transcript being edited in place.
-"""
+"""The context guard: shrinking old observations before they are paid for again."""
 
 from __future__ import annotations
 
@@ -221,9 +214,9 @@ def test_the_recorded_replacement_is_byte_identical_to_the_live_transcript(user:
 
 
 def test_a_re_issued_call_gets_the_full_original_back_under_a_new_id(user: User) -> None:
-    """A model re-issuing a call whose result was summarised away is signalling
-    the summary was not enough, so the cache hands back the original — and it
-    does so through the normal event, under a new id, so replay stays exact."""
+    """Re-issuing a summarised call returns the original result, under a new id, so replay stays
+    exact.
+    """
     run = a_run(user)
     provider = FakeProvider(
         five_reads(),

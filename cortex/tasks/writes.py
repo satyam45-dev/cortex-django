@@ -1,11 +1,5 @@
-"""The tasks behind the approval gate: perform one approved write, and continue
-the run that proposed it.
-
-`execute_write` is the only code that can cause a side effect in Jira, Notion or
-a mailbox, and everything it does is downstream of a human approving a payload.
-Exactly-once comes from one line: the compare-and-set moving the row
-`approved -> executing` runs BEFORE the upstream call, so a Celery retry finds
-it claimed and sends nothing.
+"""The tasks behind the approval gate: perform one approved write, and continue the run that
+proposed it.
 """
 
 from __future__ import annotations
@@ -58,13 +52,7 @@ NO_LONGER_CAPABLE = (
 
 @shared_task(name=EXECUTE_WRITE_TASK, queue=WRITE_ACTION_QUEUE, bind=True, max_retries=3)
 def execute_write(self: Any, action_id: str) -> None:
-    """Perform one approved write.
-
-    Raises only when the outcome could not be RECORDED. An upstream failure is
-    not a task failure: it is written to the row as `failed`, reported to the
-    agent on resume, and shown in the audit view. Retrying it would risk sending
-    something twice to fix a problem a person needs to see.
-    """
+    """Perform one approved write."""
     identifier = UUID(action_id)
     attempt = int(self.request.retries or 0)
     logger.info("write execution started", extra={"action_id": action_id, "attempt": attempt})
@@ -110,12 +98,7 @@ def execute_write(self: Any, action_id: str) -> None:
 
 
 def _owner_awaiting_execution(action_id: UUID) -> UUID | None:
-    """The action's owner, when there is anything worth claiming.
-
-    A cheap pre-filter rather than the guard — `_claim` remains the authority —
-    that avoids building credentials for nothing. The task runs on behalf of the
-    row's own owner; there is no caller identity to check it against.
-    """
+    """The action's owner, when there is anything worth claiming."""
     row = AgentAction.objects.filter(id=action_id).values("user_id", "status").first()
     if row is None:
         logger.warning(
@@ -176,13 +159,7 @@ def _record_interrupted(row: AgentAction) -> None:
 
 
 def _settle(row: AgentAction, outcome: WriteOutcome | None, error: str) -> None:
-    """Record the outcome of an attempted write and unblock its run.
-
-    One transaction for the row, the event and the resume decision, because they
-    are three views of a single fact. A row marked executed whose event was lost
-    would leave a gap in the run's timeline; a run resumed before the row was
-    updated would be told the wrong outcome.
-    """
+    """Record the outcome of an attempted write and unblock its run."""
     with transaction.atomic():
         # Its own timeout, detached from the task's cancellation: a sent email
         # recorded as unsent is the one error that makes a person send it twice.
@@ -212,11 +189,7 @@ def _bound_settle() -> None:
 
 @shared_task(name=RESUME_RUN_TASK, queue=AGENT_RUN_QUEUE, bind=True, max_retries=3)
 def resume_run(self: Any, run_id: str) -> None:
-    """Continue a paused run once every proposal it was waiting on is decided.
-
-    Almost empty for the same reason `agent_run` is: the interesting behaviour
-    lives in the orchestrator, which knows nothing about Celery.
-    """
+    """Continue a paused run once every proposal it was waiting on is decided."""
     logger.info(
         "resume run task started", extra={"run_id": run_id, "attempt": self.request.retries}
     )
@@ -228,12 +201,7 @@ def resume_run(self: Any, run_id: str) -> None:
 
 
 def writers_for_user(user_id: UUID) -> ActionRegistry:
-    """The executors for one user's approved writes.
-
-    A per-user factory rather than a shared registry because a `Writer` holds
-    that user's credentials: the write goes out as them, from their mailbox,
-    under their Jira account.
-    """
+    """The executors for one user's approved writes."""
     if _override is not None:
         return _override(user_id)
     return build_registry_builder().writers_for_user(user_id)
@@ -241,11 +209,7 @@ def writers_for_user(user_id: UUID) -> ActionRegistry:
 
 @contextmanager
 def use_writers(factory: Callable[[UUID], ActionRegistry]) -> Iterator[None]:
-    """Substitute the writer factory for the duration of a block.
-
-    An explicit seam rather than monkeypatching, so a test can drive the
-    resolve-before-claim ordering with a factory that raises once.
-    """
+    """Substitute the writer factory for the duration of a block."""
     global _override
     previous = _override
     _override = factory

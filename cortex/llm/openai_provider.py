@@ -1,11 +1,4 @@
-"""The OpenAI-backed `Provider`.
-
-Ports `internal/llm/openai.go`. `generate`, `generate_with_tools` and
-`generate_structured` are one code path that differs only in whether tool
-definitions or a response-format schema are attached — the same shape the Go
-version has, and for the same reason: three near-identical request builders is
-three places for a header, a timeout or a usage field to drift.
-"""
+"""The OpenAI-backed `Provider`."""
 
 from __future__ import annotations
 
@@ -42,12 +35,7 @@ MAX_RETRIES = 1
 
 
 class ProviderError(Exception):
-    """A request this provider could not build or a response it could not read.
-
-    Distinct from the SDK's own errors, which `safe_error_message` classifies:
-    this one is our bug (an unknown role, a schema that is not an object), not
-    the upstream's.
-    """
+    """A request this provider could not build or a response it could not read."""
 
 
 class OpenAIProvider:
@@ -83,14 +71,7 @@ class OpenAIProvider:
         return self._complete(req, tools=tools, schema=None)
 
     def generate_structured(self, req: Request, schema: Schema) -> Response:
-        """Produce a completion constrained to a JSON Schema.
-
-        Strict mode is requested rather than merely asking for JSON in the
-        prompt: the caller (the citation pass) decodes the result into a fixed
-        shape, and a model that wraps its JSON in prose or renames a field turns
-        a recoverable step into a parse error. Strict mode makes the provider
-        enforce the shape server-side.
-        """
+        """Produce a completion constrained to a JSON Schema."""
         return self._complete(req, tools=(), schema=schema)
 
     def _complete(
@@ -133,11 +114,7 @@ class OpenAIProvider:
         )
 
     def _build_messages(self, req: Request) -> list[dict[str, Any]]:
-        """Convert the provider-agnostic request into SDK message params.
-
-        The system prompt goes first when one is set — position is not
-        decoration for chat models, it is what makes it the system prompt.
-        """
+        """Convert the provider-agnostic request into SDK message params."""
         out: list[dict[str, Any]] = []
         if req.system:
             out.append({"role": "system", "content": req.system})
@@ -186,11 +163,7 @@ class OpenAIProvider:
 
 
 def _assistant_message(message: Message) -> dict[str, Any]:
-    """Rebuild an assistant turn, carrying any tool calls it made.
-
-    The model has to see its own prior requests alongside the tool results, or
-    the results are a set of answers to questions it has no record of asking.
-    """
+    """Rebuild an assistant turn, carrying any tool calls it made."""
     if not message.tool_calls:
         return {"role": "assistant", "content": message.content}
     return {
@@ -239,12 +212,7 @@ def _response_format(schema: Schema) -> dict[str, Any]:
 
 
 def json_or_empty(raw: str) -> dict[str, Any]:
-    """Decode model-produced arguments, falling back to an empty object.
-
-    Model arguments are raw text: an invalid or empty blob has to become valid
-    JSON somewhere before it is stored as jsonb, and doing it once here keeps
-    every call site from inventing its own fallback.
-    """
+    """Decode model-produced arguments, falling back to an empty object."""
     try:
         decoded = json.loads(raw)
     except (TypeError, ValueError):
@@ -253,11 +221,5 @@ def json_or_empty(raw: str) -> dict[str, Any]:
 
 
 def _implements_provider(provider: OpenAIProvider) -> Provider:
-    """The Python equivalent of Go's `var _ Provider = (*OpenAI)(nil)`.
-
-    A structural protocol is only checked where something is assigned to it, so
-    without this line a signature could drift away from `Provider` and nothing
-    would notice until a caller broke at runtime. mypy checks this assignment on
-    every run.
-    """
+    """The Python equivalent of Go's `var _ Provider = (*OpenAI)(nil)`."""
     return provider

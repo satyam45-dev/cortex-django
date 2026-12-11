@@ -1,13 +1,4 @@
-"""The OpenAI provider, against a mocked transport.
-
-**Why a transport and not respx.** The task list asked for respx, and respx
-patches `httpx`. The OpenAI SDK in this project's lock file has moved to
-`httpx2`, which respx does not patch at all — a respx route would match nothing
-and the call would go to the real API with a fake key. So the client is handed
-an `httpx2.MockTransport` instead: the same technique (assert the outgoing
-request, script the response), applied to the transport the SDK actually uses.
-Nothing here reaches the network.
-"""
+"""The OpenAI provider, against a mocked transport."""
 
 from __future__ import annotations
 
@@ -101,10 +92,7 @@ def test_generate_sends_the_system_prompt_first_and_no_tools() -> None:
 
 
 def test_generate_with_tools_maps_calls_including_unparseable_arguments() -> None:
-    """`arguments` is raw text the model produced and is not guaranteed to be
-    JSON at all. The provider hands over what was said; validating it is the
-    registry's job, and swallowing a malformed call here would hide the most
-    interesting failure the loop has to handle."""
+    """`arguments` is raw text the model produced and is not guaranteed to be JSON at all."""
     recorder = Recorder(
         chat_response(
             content=None,
@@ -192,9 +180,7 @@ def test_generate_structured_requests_strict_mode() -> None:
 
 
 def test_embed_returns_vectors_in_input_order() -> None:
-    """The API may return embeddings out of order; `index` says where each
-    belongs. Trusting arrival order would pair chunks with the wrong vectors,
-    which reads later as "retrieval is bad" rather than as a bug."""
+    """The API may return embeddings out of order; `index` says where each belongs."""
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(

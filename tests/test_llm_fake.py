@@ -1,11 +1,4 @@
-"""The scripted provider.
-
-Two properties carry the weight, and both are about failing loudly. A fake that
-returned an empty response when its script ran out would let a loop spin or hang,
-and the test would report a timeout somewhere unrelated to the bug. A fake that
-did not check *which* entry point was reached would pass a loop that made the
-right number of calls through the wrong doors.
-"""
+"""The scripted provider."""
 
 from __future__ import annotations
 

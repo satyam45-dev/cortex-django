@@ -1,14 +1,4 @@
-"""A scripted `Provider`.
-
-Every agent-loop behaviour worth asserting is a property of what the model
-returns, so the model is the thing that has to be scriptable. It lives outside
-`tests/` because the eval harness and management commands use it too.
-
-Both of its properties are about failing loudly: running out of steps raises,
-rather than letting an unpredicted call spin into an unrelated timeout, and
-`kind` asserts which entry point was reached, because the right number of calls
-through the wrong doors is still broken.
-"""
+"""A scripted `Provider`."""
 
 from __future__ import annotations
 
@@ -46,12 +36,7 @@ _METHOD_NAMES: dict[str, str] = {
 
 
 class FakeProviderError(AssertionError):
-    """A scripted expectation was not met.
-
-    An `AssertionError` on purpose: an unscripted call or a wrong entry point is
-    a failed assertion about the code under test, and inheriting from
-    `AssertionError` makes pytest render it as one.
-    """
+    """A scripted expectation was not met."""
 
 
 @dataclass(frozen=True)
@@ -73,12 +58,7 @@ class RecordedCall:
 
 @dataclass
 class ProviderStep:
-    """One queued response.
-
-    `assert_call` checks the triggering request from inside the fake, so a test
-    can assert the shape of a call without the fake knowing what it cares about.
-    `error` makes the step raise, which drives the failure paths with no network.
-    """
+    """One queued response."""
 
     kind: StepKind = "any"
     text: str = ""
@@ -144,12 +124,7 @@ class FakeProvider:
 
     @property
     def remaining(self) -> int:
-        """Steps not yet consumed.
-
-        A test that scripted three steps and asserts this is zero has checked
-        that the loop made every call it was supposed to — the other half of the
-        assertion that it made no call it was not.
-        """
+        """Steps not yet consumed."""
         with self._lock:
             return len(self._steps) - self._next
 
@@ -189,7 +164,5 @@ class FakeProvider:
 
 
 def _implements_provider(provider: FakeProvider) -> Provider:
-    """Checked by mypy, for the reason the real provider carries the same line:
-    a fake that has drifted from the interface is a test asset that proves
-    nothing about the code it stands in for."""
+    """Checked by mypy: a fake that drifts from the interface proves nothing."""
     return provider

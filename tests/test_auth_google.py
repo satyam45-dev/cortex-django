@@ -1,9 +1,4 @@
-"""The hand-rolled Google sign-in flow.
-
-Three random values are minted per login and each defends a different attack, so
-each gets its own rejection test: state guards the callback request, PKCE guards
-the code, and the nonce guards the ID token.
-"""
+"""The hand-rolled Google sign-in flow."""
 
 from __future__ import annotations
 

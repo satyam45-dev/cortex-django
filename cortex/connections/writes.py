@@ -1,11 +1,4 @@
-"""Per-source write enablement, and the two registries built from one
-connection's clients.
-
-The guarantee is structural: without explicit opt-in a run has no write tool in
-its registry at all — not disabled, absent — and the model cannot name a tool it
-was never given. Demo mode reaches the same place by a different route, being
-handed a shared registry assembled from read tools only.
-"""
+"""Per-source write enablement, and the two registries built from one connection's clients."""
 
 from __future__ import annotations
 
@@ -65,13 +58,7 @@ class SourceClients:
         return []
 
     def writers(self) -> list[Writer]:
-        """The executors for approved actions, or nothing with writes disabled.
-
-        The same flag gates both halves on purpose: a connection whose writes
-        were switched off after an approval cannot execute it — the executor is
-        simply not there — and the write task reports that as a failed action.
-        Revoking permission has to mean revoking it.
-        """
+        """The executors for approved actions, or nothing with writes disabled."""
         if not self.writes_enabled:
             return []
         if self.source == SOURCE_JIRA:

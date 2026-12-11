@@ -1,11 +1,4 @@
-"""The content-type guard, as one table over every mutating endpoint.
-
-It is CSRF defence rather than validation, and it is the half of the defence
-that is a per-endpoint call rather than middleware — so a new mutating endpoint
-that forgets it fails here. Without it a POST is a CORS-"simple" request that
-any page the user happens to be visiting could send cross-origin with no
-preflight at all.
-"""
+"""The content-type guard, as one table over every mutating endpoint."""
 
 from __future__ import annotations
 
@@ -34,10 +27,7 @@ MUTATING = [
 
 @pytest.fixture(autouse=True)
 def admitted_everywhere(settings: Any) -> None:
-    """The caller is an admin and the deployment indexes all three sources, so
-    every row of the table reaches its own guard rather than a gate in front of
-    it — the admin check and the "no indexing configured" branch both run first.
-    """
+    """The caller is an admin with all sources indexed, so every row reaches its own guard."""
     settings.DEMO_JIRA = True
     settings.DEMO_NOTION = True
     settings.DEMO_GMAIL = True

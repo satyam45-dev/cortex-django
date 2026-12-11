@@ -1,10 +1,4 @@
-"""A thin Jira Cloud REST v3 client.
-
-Thin is the design: no object model over Jira's, no cache. Retries, throttling
-and response caps live in the shared transport; what stays here is what is
-genuinely Jira's — basic auth, its three error-body shapes, the browse URL that
-citations link to, and the narrow field sets each tool asks for.
-"""
+"""A thin Jira Cloud REST v3 client."""
 
 from __future__ import annotations
 
@@ -62,12 +56,7 @@ _TIME_LAYOUTS = ("%Y-%m-%dT%H:%M:%S.%f%z", "%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%d")
 
 
 class JiraAPIError(Exception):
-    """A non-2xx response from Jira.
-
-    Jira's own strings are surfaced — a malformed JQL comes back as a precise
-    explanation the model can act on — but the request URL never is, so an error
-    cannot carry credentials into the stored transcript.
-    """
+    """A non-2xx response from Jira."""
 
     def __init__(self, status_code: int, messages: list[str] | None = None) -> None:
         self.status_code = status_code
@@ -165,11 +154,7 @@ class JiraClient:
 
     @property
     def transport(self) -> Client:
-        """The shared transport, for the operator-run seeder.
-
-        This client is read-only by design, so a writer drives the transport
-        directly rather than gaining a mutating method a model could reach.
-        """
+        """The shared transport, for the operator-run seeder."""
         return self._http
 
     def browse_url(self, key: str) -> str:
@@ -180,11 +165,7 @@ class JiraClient:
         return self._http.get(path, params)
 
     def myself(self) -> Account:
-        """The account this API token authenticates as.
-
-        It doubles as the live credential check for the paste-a-connection flow:
-        a bad token surfaces here as a `JiraAPIError` before anything is stored.
-        """
+        """The account this API token authenticates as."""
         body = self.get("/rest/api/3/myself")
         account_id = field_text(body, "accountId")
         if not account_id:
@@ -206,11 +187,7 @@ class JiraClient:
         return list_of_dicts(payload, "values")
 
     def search_issues(self, jql: str, limit: int) -> list[dict[str, Any]]:
-        """Run a JQL search, following the cursor until limit is reached.
-
-        /search/jql replaced the removed /search; it is cursor-paginated and
-        reports no total, so termination is on an absent token, never a count.
-        """
+        """Run a JQL search, following the cursor until limit is reached."""
         collected: list[dict[str, Any]] = []
         page_token = ""
         pages = 0
@@ -253,12 +230,7 @@ class JiraClient:
         return list_of_dicts(payload, "values"), field_int(payload, "total")
 
     def fetch_comments(self, key: str) -> tuple[list[dict[str, Any]], int]:
-        """One issue's comment thread, oldest first, plus its true length.
-
-        The total is returned rather than inferred from a full page: a thread of
-        exactly 50 must not be reported as truncated, and "50 of 214" is a fact
-        the model acts on.
-        """
+        """One issue's comment thread, oldest first, plus its true length."""
         payload = self.get(
             f"/rest/api/3/issue/{quote(key, safe='')}/comment",
             {"maxResults": MAX_COMMENTS_FETCHED, "orderBy": "created"},
@@ -266,11 +238,7 @@ class JiraClient:
         return list_of_dicts(payload, "comments"), field_int(payload, "total")
 
     def my_permissions(self, project_key: str, keys: list[str]) -> dict[str, bool]:
-        """Which of the requested permission keys this token's account holds.
-
-        project_key is optional: without it Jira answers "could you do this
-        somewhere?" rather than "can you do this here?".
-        """
+        """Which of the requested permission keys this token's account holds."""
         if not keys:
             return {}
         # Required since 2020: an omitted permissions list is a 400, which would
@@ -302,11 +270,7 @@ def normalize_issue_key(key: str) -> str:
 
 
 def parse_jira_time(value: str) -> datetime | None:
-    """Parse a Jira timestamp, or None when absent or unparseable.
-
-    None rather than the zero time: a missing citation timestamp should read as
-    unknown rather than as the year 1.
-    """
+    """Parse a Jira timestamp, or None when absent or unparseable."""
     trimmed = value.strip()
     if not trimmed:
         return None

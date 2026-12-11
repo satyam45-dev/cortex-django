@@ -1,10 +1,4 @@
-"""Loading the committed demo fixtures into Jira, Notion and Gmail.
-
-Split out of the management command so each source's logic can be exercised
-against a mocked transport: every function here takes an already-constructed
-client, and the command is left with building those clients and printing
-progress. Nothing in this package reads settings.
-"""
+"""Loading the committed demo fixtures into Jira, Notion and Gmail."""
 
 from __future__ import annotations
 

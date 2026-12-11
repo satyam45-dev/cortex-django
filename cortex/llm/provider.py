@@ -1,11 +1,4 @@
-"""The provider-agnostic contract the rest of Cortex uses to talk to a model.
-
-Nothing outside this package imports an SDK type, so swapping providers — or
-standing a fake in — means supplying another object satisfying `Provider`. The
-dataclasses are frozen and hold tuples: a `Request` is read by the provider, the
-fake's recorder and the next iteration, and a shared mutable list invites an
-append.
-"""
+"""The provider-agnostic contract the rest of Cortex uses to talk to a model."""
 
 from __future__ import annotations
 
@@ -19,13 +12,7 @@ Role = Literal["system", "user", "assistant", "tool"]
 
 @dataclass(frozen=True)
 class ToolCall:
-    """The model's request to invoke a tool.
-
-    `arguments` is the raw JSON the model produced and is **not** guaranteed to
-    match the tool's schema — or even to be valid JSON. Callers validate before
-    executing; the provider layer's job is to hand over what was said, not to
-    judge it.
-    """
+    """The model's request to invoke a tool."""
 
     id: str
     name: str
@@ -34,14 +21,7 @@ class ToolCall:
 
 @dataclass(frozen=True)
 class Message:
-    """One turn of a conversation.
-
-    For a `tool` message, `tool_call_id` identifies the assistant tool call this
-    message answers. For an `assistant` message that requested tools,
-    `tool_calls` carries those requests so the exchange can be replayed back to
-    the model on the next iteration of the agent loop — a model that cannot see
-    its own prior requests beside their results has no way to reason about them.
-    """
+    """One turn of a conversation."""
 
     role: Role
     content: str
@@ -51,11 +31,7 @@ class Message:
 
 @dataclass(frozen=True)
 class Request:
-    """A single generation request.
-
-    `model` and `max_tokens` fall back to the provider's configured defaults
-    when empty/zero.
-    """
+    """A single generation request."""
 
     model: str
     system: str
@@ -74,15 +50,7 @@ class ToolDef:
 
 @dataclass(frozen=True)
 class Schema:
-    """A structured-output contract.
-
-    `definition` is sent in strict mode, which the OpenAI API accepts only for a
-    restricted subset of JSON Schema: every property must appear in `required`,
-    and every object must set `"additionalProperties": false`. A schema that
-    violates either is rejected at request time rather than producing a loosely
-    conforming answer — which is the behaviour we want, because a citation
-    payload missing a field is worse than no citation pass at all.
-    """
+    """A structured-output contract."""
 
     name: str
     description: str
@@ -91,11 +59,7 @@ class Schema:
 
 @dataclass(frozen=True)
 class Response:
-    """The result of a generation.
-
-    `text` and `tool_calls` are mutually exclusive in practice: the model either
-    answers or asks for tools.
-    """
+    """The result of a generation."""
 
     text: str = ""
     tool_calls: tuple[ToolCall, ...] = ()
@@ -116,12 +80,7 @@ class Provider(Protocol):
         ...
 
     def generate_structured(self, req: Request, schema: Schema) -> Response:
-        """Produce a completion constrained to `schema`.
-
-        `Response.text` is the JSON document. It parses against the schema only
-        insofar as the provider enforces strict mode, so callers still decode
-        defensively.
-        """
+        """Produce a completion constrained to `schema`."""
         ...
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:

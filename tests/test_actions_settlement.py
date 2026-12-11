@@ -1,8 +1,4 @@
-"""Releasing a paused run, exactly once, when its last action settles.
-
-Driven against real Postgres with real threads: the hazard this guards against
-is a READ COMMITTED one, and it is invisible to a fake.
-"""
+"""Releasing a paused run, exactly once, when its last action settles."""
 
 from __future__ import annotations
 
@@ -66,10 +62,7 @@ def test_the_count_includes_the_row_just_settled(user: User) -> None:
 
 @pytest.mark.django_db(transaction=True)
 def test_two_concurrent_settlements_enqueue_exactly_one_resume(user: User) -> None:
-    """Under READ COMMITTED each transaction would see its own settlement plus
-    the OTHER row in its pre-commit state, so both would count one outstanding
-    action and NEITHER would release the run. The per-run row lock is what makes
-    them run one at a time; this test fails without it."""
+    """Under READ COMMITTED both would miss the other's settlement, so neither releases the run."""
     run = a_run(user)
     first = an_action(user, run, status="pending")
     second = an_action(user, run, status="pending")

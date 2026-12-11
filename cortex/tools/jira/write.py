@@ -1,10 +1,4 @@
-"""Write operations against Jira, and the reads a proposal validates with.
-
-Ports `internal/tools/jira/write.go`. `JiraClient` is read-only by design, so
-these drive its transport directly: nothing a model can invoke reaches this
-module — the write tools propose, a person approves, and the execution task
-calls in here.
-"""
+"""Write operations against Jira, and the reads a proposal validates with."""
 
 from __future__ import annotations
 
@@ -46,9 +40,7 @@ class Transition:
 
 @dataclass
 class IssueUpdate:
-    """A set of field changes. Every field is optional so that "not mentioned"
-    and "set to empty" stay different things — clearing a due date is a real
-    request, and a plain string could not express it."""
+    """A set of field changes."""
 
     summary: str | None = None
     description: str | None = None
@@ -78,23 +70,13 @@ def get_project(client: JiraClient, key: str) -> dict[str, Any] | None:
 
 
 def issue_type_names(project: dict[str, Any]) -> list[str]:
-    """The issue type names a project accepts, sorted.
-
-    Read at proposal time so an unknown type comes back to the model as a
-    correctable observation naming the valid ones, rather than as a 400 after a
-    human already approved the issue.
-    """
+    """The issue type names a project accepts, sorted."""
     names = [field_text(item, "name") for item in list_of_dicts(project, "issueTypes")]
     return sorted(name for name in names if name)
 
 
 def fetch_issue(client: JiraClient, key: str) -> dict[str, Any]:
-    """One issue with the full field set.
-
-    The single-issue fetch rather than a search: the search field set omits
-    description and labels, and a before/after silently showing an empty
-    "before" for those would be worse than showing none.
-    """
+    """One issue with the full field set."""
     try:
         payload = client.get(
             f"/rest/api/3/issue/{quote(key, safe='')}", {"fields": ISSUE_FIELD_SET}
@@ -109,11 +91,7 @@ def fetch_issue(client: JiraClient, key: str) -> dict[str, Any]:
 
 
 def transitions(client: JiraClient, issue_key: str) -> list[Transition]:
-    """The transitions currently available on an issue.
-
-    Transition ids are per-project in a team-managed site and depend on the
-    issue's current status, so they are re-read before every move.
-    """
+    """The transitions currently available on an issue."""
     key = normalize_issue_key(issue_key)
     payload = client.get(f"/rest/api/3/issue/{quote(key, safe='')}/transitions")
     return [
@@ -137,13 +115,7 @@ def create_issue(
     labels: Sequence[str] = (),
     due_date: str = "",
 ) -> str:
-    """Create one issue and return its key.
-
-    Optional fields are shed and the request retried on a 400, because which
-    fields a project exposes depends on its template and screen configuration.
-    Priority goes first — it is decorative — and the labels and due date go last
-    and loudly, because they carry the intended owner and the original deadline.
-    """
+    """Create one issue and return its key."""
 
     def build(stage: int) -> dict[str, Any]:
         fields: dict[str, Any] = {
@@ -182,12 +154,7 @@ def create_issue(
 
 
 def update_issue(client: JiraClient, issue_key: str, update: IssueUpdate) -> None:
-    """Apply field changes to one issue.
-
-    Unlike `create_issue` this sheds nothing: a human approved a specific set of
-    changes, and quietly applying some of them is worse than applying none and
-    saying which field the project rejected.
-    """
+    """Apply field changes to one issue."""
     key = normalize_issue_key(issue_key)
     if update.empty():
         raise InvalidArgumentError(f"jira: update of {key} changes no fields")
@@ -219,12 +186,7 @@ def add_comment(client: JiraClient, issue_key: str, text: str) -> None:
 
 
 def transition_to_status(client: JiraClient, issue_key: str, status_name: str) -> None:
-    """Move an issue to the named status.
-
-    Matched on the destination status rather than the transition's label —
-    boards name the transition after the action ("Start progress") while people
-    name the state ("In Progress") — falling back to the transition name.
-    """
+    """Move an issue to the named status."""
     key = normalize_issue_key(issue_key)
     available = transitions(client, key)
     target = status_name.strip().lower()

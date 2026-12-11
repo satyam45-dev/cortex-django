@@ -1,10 +1,4 @@
-"""The system prompt, assembled from named fragments.
-
-The fragments stay constants and the demo prompt stays an exact concatenation of
-them because the prompt is also evidence: `run_started` stores the exact text a
-run used, so a trace replayed after this file changes still shows what the model
-was actually told. Editing these changes future runs only.
-"""
+"""The system prompt, assembled from named fragments."""
 
 from __future__ import annotations
 
@@ -294,11 +288,7 @@ SOURCE_GUIDES = {"jira": GUIDE_JIRA, "notion": GUIDE_NOTION, "gmail": GUIDE_GMAI
 
 
 def build_system_prompt(today: str, tool_names: list[str], src: Sources, can_write: bool) -> str:
-    """Render the prompt for one run, appending the date and the tool inventory.
-
-    The date matters more than it looks: almost every question here is implicitly
-    relative, and a model with no clock will either refuse or invent one.
-    """
+    """Render the prompt for one run, appending the date and the tool inventory."""
     if src.mode == MODE_USER:
         body = _user_mode_prompt(src, can_write)
     elif can_write:

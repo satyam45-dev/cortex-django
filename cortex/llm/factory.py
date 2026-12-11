@@ -1,10 +1,4 @@
-"""Building the configured provider.
-
-A single seam, so nothing else in the codebase reads `OPENAI_API_KEY` or decides
-what happens when it is missing. `identity-and-sources` replaces the body of
-this function with per-user key decryption; every caller keeps working because
-the signature does not change.
-"""
+"""Building the configured provider."""
 
 from __future__ import annotations
 

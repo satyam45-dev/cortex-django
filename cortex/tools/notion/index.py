@@ -1,11 +1,4 @@
-"""The Notion indexing crawl.
-
-Ports `internal/tools/notion/index.go`. It lives here rather than in `cortex.rag`
-so it can reuse the same client helpers the tools do — `search_pages`,
-`fetch_blocks`, `blocks_to_markdown`. Duplicating that pagination and block
-flattening in the RAG layer would mean two implementations of "read a Notion
-page" that drift, and the indexed copy would stop matching the live one.
-"""
+"""The Notion indexing crawl."""
 
 from __future__ import annotations
 
@@ -33,13 +26,7 @@ class NotionSource:
         return SOURCE_NOTION
 
     def fetch_all(self) -> list[Document]:
-        """Crawl every page the integration can see.
-
-        An empty query is Notion's "everything shared with this integration",
-        most-recently-edited first, so a capped crawl keeps the current end of
-        the workspace. A page that fails to read is skipped rather than failing
-        the crawl — one trashed page should not cost the whole index.
-        """
+        """Crawl every page the integration can see."""
         documents: list[Document] = []
         for page in self._client.search_pages("", self._limit):
             try:

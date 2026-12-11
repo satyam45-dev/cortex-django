@@ -1,10 +1,4 @@
-"""The two gates POST /api/chat puts in front of a run.
-
-Both bodies are load-bearing strings rather than prose: the client routes on
-`llm_key_required` to Settings and on `no_sources_connected` to Connections, so
-a reworded message does not produce a worse error — it produces a client that
-navigates nowhere. Both gates run before anything is created.
-"""
+"""The two gates POST /api/chat puts in front of a run."""
 
 from __future__ import annotations
 

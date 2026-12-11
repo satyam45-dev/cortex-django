@@ -1,12 +1,4 @@
-"""Resolving the caller: a session cookie, or the one static bearer token.
-
-A Ninja auth callable, not middleware — Ninja parks the result on
-`request.auth`, which is where `current_user` reads it from.
-
-CSRF posture, deliberate: this cookie-authenticated API carries no CSRF token,
-and is defended instead by a single allowed CORS origin plus the per-endpoint
-`require_json` that forces a preflight on every mutating handler.
-"""
+"""Resolving the caller: a session cookie, or the one static bearer token."""
 
 from __future__ import annotations
 
@@ -113,12 +105,7 @@ def _session(request: HttpRequest) -> AuthUser | None:
 
 
 def current_user(request: HttpRequest) -> AuthUser:
-    """The user this request acts as.
-
-    Ninja has already run `CortexAuth` and parked the result on the request; a
-    handler reached without one is a wiring mistake, not an unauthenticated
-    caller, so it is a 500 rather than a 401.
-    """
+    """The user this request acts as."""
     user = getattr(request, "auth", None)
     if not isinstance(user, AuthUser):
         raise ApiError(500, "internal error")

@@ -1,11 +1,4 @@
-"""Notion blocks rendered to markdown.
-
-Notion returns a page as block objects whose payload hides under a key named
-for the block's own type, and handing that JSON to the model would spend the
-token budget on structure. An unrecognised type renders as a visible marker
-rather than nothing: silently dropped content is how an agent ends up reporting
-that a document says nothing about the thing it says.
-"""
+"""Notion blocks rendered to markdown."""
 
 from __future__ import annotations
 
@@ -23,11 +16,7 @@ def as_text(value: object) -> str:
 
 @dataclass(frozen=True)
 class RichText:
-    """One span of Notion rich text.
-
-    `plain_text` is the flattened content Notion computes, so mentions of people
-    and dates arrive already rendered and need no modelling of their own.
-    """
+    """One span of Notion rich text."""
 
     plain_text: str = ""
     href: str = ""
@@ -147,11 +136,7 @@ def _write(out: list[str], indent: str, text: str) -> None:
 
 
 def render_rich_text(spans: Sequence[RichText]) -> str:
-    """Render a rich-text run, keeping the annotations that carry meaning.
-
-    Whitespace moves outside the markers: Notion routinely produces trailing
-    spaces inside an annotated span, and `**bold **text` renders wrong.
-    """
+    """Render a rich-text run, keeping the annotations that carry meaning."""
     out: list[str] = []
     for span in spans:
         text = span.plain_text

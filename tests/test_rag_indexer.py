@@ -1,9 +1,4 @@
-"""The indexer: content-hash idempotence, write ordering, and sanitized errors.
-
-The embedder is a counting fake, so "the second run makes zero embedding calls"
-is an assertion rather than a hope — that property is the whole reason the
-content hash exists, and it is the only part of indexing that costs money.
-"""
+"""The indexer: content-hash idempotence, write ordering, and sanitized errors."""
 
 from __future__ import annotations
 

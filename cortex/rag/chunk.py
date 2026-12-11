@@ -1,10 +1,4 @@
-"""Turning a document into embeddable chunks.
-
-The division of labour with the live tools is the point of the indexed half:
-current state goes to Jira, because an index is stale the moment it is written,
-while what was written, argued or decided goes to semantic search, because
-nobody can guess the keywords in a two-month-old retro.
-"""
+"""Turning a document into embeddable chunks."""
 
 from __future__ import annotations
 
@@ -36,27 +30,14 @@ class Chunk:
 
 
 def estimate_tokens(text: str) -> int:
-    """Approximate a token count at four characters per token.
-
-    Crude on purpose: the locked stack carries no tokenizer, and pulling in
-    tiktoken to size a chunk would be a dependency bought for a rule of thumb.
-    What matters is not accuracy but that it is the single definition of "token"
-    the chunker enforces its caps against — so a chunk this says fits, fits.
-    """
+    """Approximate a token count at four characters per token."""
     if not text:
         return 0
     return (len(text) + CHARS_PER_TOKEN - 1) // CHARS_PER_TOKEN
 
 
 def chunk_text(text: str, max_tokens: int, overlap_tokens: int) -> list[Chunk]:
-    """Split text into overlapping chunks of at most `max_tokens`.
-
-    Paragraphs are the preferred boundary: a blank line is the author's own
-    statement about where an idea ends. The invariant is that every chunk fits
-    `max_tokens` with its overlap included, which holds because the overlap is
-    reserved up front — the first chunk is under-filled to buy an unconditional
-    cap, since one oversized chunk fails the whole indexing run.
-    """
+    """Split text into overlapping chunks of at most `max_tokens`."""
     if max_tokens <= 0:
         max_tokens = DEFAULT_CHUNK_TOKENS
     if overlap_tokens < 0:
@@ -107,12 +88,7 @@ def chunk_text(text: str, max_tokens: int, overlap_tokens: int) -> list[Chunk]:
 
 
 def _segments(text: str, max_chars: int) -> list[str]:
-    """Break text into pieces that each fit in `max_chars`.
-
-    A paragraph short enough to fit is one segment, which is what gives the
-    chunker its paragraph-boundary preference; a longer one is broken at word
-    boundaries, because a word cut in half embeds as neither word.
-    """
+    """Break text into pieces that each fit in `max_chars`."""
     out: list[str] = []
     for block in BLANK_LINE.split(text):
         paragraph = block.strip()
@@ -126,13 +102,7 @@ def _segments(text: str, max_chars: int) -> list[str]:
 
 
 def _split_words(paragraph: str, max_chars: int) -> list[str]:
-    """Break an over-long paragraph at whitespace.
-
-    A single "word" longer than the budget — a URL, a base64 attachment, a line
-    of minified JSON — is hard-cut rather than emitted oversized. Mangling a blob
-    is harmless; a chunk over the embedding model's input limit fails the API
-    call and takes the whole indexing run with it.
-    """
+    """Break an over-long paragraph at whitespace."""
     pieces: list[str] = []
     current: list[str] = []
     count = 0
@@ -167,11 +137,7 @@ def _cut(text: str, size: int) -> list[str]:
 
 
 def tail_words(text: str, chars: int) -> str:
-    """The last `chars` characters, snapped **forward** to a word boundary.
-
-    Forward, not backward: snapping backward would grow the overlap past the
-    allowance reserved for it, and the cap would stop holding.
-    """
+    """The last `chars` characters, snapped **forward** to a word boundary."""
     if chars <= 0:
         return ""
     if len(text) <= chars:

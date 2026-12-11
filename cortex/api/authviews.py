@@ -1,9 +1,4 @@
-"""The four sign-in endpoints.
-
-Hand-rolled rather than `django-allauth` because the three random values each
-defend something different: state guards the callback request, PKCE guards the
-code, and the nonce guards the ID token against replay from another login.
-"""
+"""The four sign-in endpoints."""
 
 from __future__ import annotations
 
@@ -105,11 +100,7 @@ def google_callback(request: HttpRequest) -> HttpResponse:
 
 
 def _upsert(email: str, google_sub: str, name: str, picture: str) -> User:
-    """Conflict on **email**, not google_sub.
-
-    A pre-existing row — the dev user, the eval user — gains its Google identity
-    on first login instead of duplicating the account.
-    """
+    """Conflict on **email**, not google_sub."""
     with transaction.atomic():
         user, _ = User.objects.get_or_create(email=email)
         User.objects.filter(pk=user.pk).update(google_sub=google_sub, name=name, avatar_url=picture)
@@ -118,11 +109,7 @@ def _upsert(email: str, google_sub: str, name: str, picture: str) -> User:
 
 
 class MeResponse(Schema):
-    """Mirrors `Me` in the frozen contract.
-
-    `name` and `avatar_url` are non-nullable: send `""`, never `null`. `provider`
-    is omitted when no key is on file — that is what `exclude_none` below does.
-    """
+    """Mirrors `Me` in the frozen contract."""
 
     email: str
     name: str
@@ -133,9 +120,7 @@ class MeResponse(Schema):
 
 @api.get("/auth/me", response={200: MeResponse}, exclude_none=True, url_name="auth_me")
 def auth_me(request: HttpRequest) -> MeResponse:
-    """The one call the frontend needs to render the header and gate the chat
-    input. A 401 here is the normal signed-out probe the login page makes, and
-    the client deliberately does not bounce on it."""
+    """The one call the frontend needs to render the header and gate the chat input."""
     user = current_user(request)
     try:
         provider, _ = build_key_service().info(user.id)

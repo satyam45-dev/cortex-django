@@ -1,8 +1,4 @@
-"""The seven writers: the only code that mutates an upstream system.
-
-Every upstream here is an httpx MockTransport. A test that actually sent an
-email would be a failed test.
-"""
+"""The seven writers: the only code that mutates an upstream system."""
 
 from __future__ import annotations
 

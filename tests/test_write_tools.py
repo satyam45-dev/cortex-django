@@ -1,8 +1,4 @@
-"""The seven write tools: every one validates, proposes, and mutates nothing.
-
-The transport underneath raises on any non-GET, so a write slipping into the
-propose path fails loudly rather than quietly reaching an upstream system.
-"""
+"""The seven write tools: every one validates, proposes, and mutates nothing."""
 
 from __future__ import annotations
 
@@ -29,11 +25,7 @@ PAGE_ID = "3c34fab1-2b9b-80d6-8cfb-c64d5b8cebe0"
 
 
 class ReadOnlyUpstream:
-    """Serves recorded JSON for GETs and **raises** on anything else.
-
-    The point of the whole feature is that proposing performs no write, so a
-    POST/PUT/PATCH reaching here is a failure of the design, not of a fixture.
-    """
+    """Serves recorded JSON for GETs and **raises** on anything else."""
 
     def __init__(self, routes: dict[str, Any]) -> None:
         self._routes = routes

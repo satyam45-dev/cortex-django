@@ -1,10 +1,4 @@
-"""GET /healthz.
-
-The database is checked, not just the process. A server that accepts connections
-but cannot reach Postgres answers every real request with a 500, and a health
-check that reports "ok" through that is worse than none — it keeps a broken
-instance in the load balancer.
-"""
+"""GET /healthz."""
 
 from __future__ import annotations
 

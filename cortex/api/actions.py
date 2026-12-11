@@ -1,10 +1,4 @@
-"""The approval endpoints: the human half of the write gate.
-
-Two properties are load-bearing. Ownership is a predicate in the queryset, never
-a Python-side check, because an `agent_actions` row is permission to send mail
-from somebody's account. And approving only records the decision and queues a
-task — a handler that sent inline would resend on every retried request.
-"""
+"""The approval endpoints: the human half of the write gate."""
 
 from __future__ import annotations
 
@@ -45,11 +39,7 @@ EXPIRED_CONFLICT = "this request expired before it was decided, so it can no lon
 
 
 class ActionResponse(Schema):
-    """One action as the API reports it, mirroring `AgentAction` in `types.ts`.
-
-    Both payloads are sent in full so the audit view can show what was proposed
-    beside what was approved, and a reader can see whether a person changed it.
-    """
+    """One action as the API reports it, mirroring `AgentAction` in `types.ts`."""
 
     id: UUID
     agent_run_id: UUID
@@ -93,11 +83,7 @@ def list_actions(request: HttpRequest, limit: str | None = None) -> ActionsRespo
     url_name="approve_action",
 )
 def approve_action(request: HttpRequest, action_id: str) -> ActionResponse:
-    """Record a human's approval and queue the write.
-
-    An omitted body means "approve exactly what was proposed", so the client
-    never echoes the payload back through a serialiser that could alter it.
-    """
+    """Record a human's approval and queue the write."""
     user = require_human(request)
     if request.headers.get("Content-Type"):
         _require_json(request)
@@ -165,11 +151,7 @@ def approve_action(request: HttpRequest, action_id: str) -> ActionResponse:
     url_name="reject_action",
 )
 def reject_action(request: HttpRequest, action_id: str) -> ActionResponse:
-    """Record a human's rejection, with the reason the agent answers around.
-
-    Told "rejected" the agent can only stop; told "we already emailed them
-    yesterday" it can answer properly — so the body and its type are mandatory.
-    """
+    """Record a human's rejection, with the reason the agent answers around."""
     user = require_human(request)
     _require_json(request)
     identifier = _action_id(action_id)
@@ -220,12 +202,7 @@ def _require_json(request: HttpRequest) -> None:
 
 
 def require_human(request: HttpRequest) -> AuthUser:
-    """Refuse the static operator token on a decision endpoint.
-
-    The bearer token is a shared machine credential, so admitting it would let a
-    token holder propose and approve a write with no person ever seeing it.
-    Being a person is the point, not being admin — hence separate from is_admin.
-    """
+    """Refuse the static operator token on a decision endpoint."""
     user = current_user(request)
     if user.is_machine:
         logger.warning(
@@ -237,11 +214,7 @@ def require_human(request: HttpRequest) -> AuthUser:
 
 
 def _undecidable(action_id: UUID, user_id: UUID) -> ApiError:
-    """Say which of the three reasons a decision matched no row.
-
-    Worth the extra read: "already approved" and "expired yesterday" are
-    different situations with different next steps, and "conflict" says neither.
-    """
+    """Say which of the three reasons a decision matched no row."""
     row = AgentAction.objects.filter(id=action_id, user_id=user_id).first()
     if row is None:
         return NotFound(NO_SUCH_ACTION)
@@ -255,11 +228,7 @@ def _undecidable(action_id: UUID, user_id: UUID) -> ApiError:
 
 
 def _expire_stale(action_id: UUID) -> None:
-    """Mark a pending-but-overdue proposal expired and release its run.
-
-    Both halves, in one transaction: the sweep only scans pending rows, so a row
-    expired without releasing its run parks that run where nothing can find it.
-    """
+    """Mark a pending-but-overdue proposal expired and release its run."""
     try:
         with transaction.atomic():
             gone = action_store.expire(action_id)

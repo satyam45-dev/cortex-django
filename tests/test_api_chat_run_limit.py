@@ -1,8 +1,4 @@
-"""The per-user run ceiling on POST /api/chat.
-
-The LLM spend is the user's own key, but every run also consumes the server's
-Jira, Notion and Gmail quotas.
-"""
+"""The per-user run ceiling on POST /api/chat."""
 
 from __future__ import annotations
 

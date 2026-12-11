@@ -1,11 +1,4 @@
-"""Argument validation and canonical JSON.
-
-A deliberately small validator rather than a JSON Schema library: every schema
-here is a flat object of scalars and string arrays, and we own all of them. The
-messages are written for the MODEL to read — the loop feeds them back as an
-observation — so each names the offending argument, and all of them are joined
-into one sorted message so three mistakes cost one round trip.
-"""
+"""Argument validation and canonical JSON."""
 
 from __future__ import annotations
 
@@ -199,12 +192,7 @@ def _bound(value: Any) -> str:
 
 
 def canonical_json(raw: str) -> str:
-    """The dedupe key: key order, whitespace and 10 vs 10.0 all collapse.
-
-    Whole floats fold to integers because Go's json.Marshal does, and the write
-    idempotency key hashes this — two backends must not key the same payload
-    differently.
-    """
+    """The dedupe key: key order, whitespace and 10 vs 10.0 all collapse."""
     trimmed = raw.strip()
     if not trimmed or trimmed == "null":
         return "{}"

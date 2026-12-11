@@ -1,10 +1,4 @@
-"""The OAuth 2.0 authorization-code primitives Cortex hand-rolls.
-
-Ports `internal/auth/oauth.go`. Hand-rolled rather than configured through
-`django-allauth`, because the state parameter, the PKCE verifier and the nonce
-each defend a different attack and being able to say which is which is the point
-of having written it.
-"""
+"""The OAuth 2.0 authorization-code primitives Cortex hand-rolls."""
 
 from __future__ import annotations
 
@@ -29,12 +23,7 @@ FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
 
 
 class OAuthError(Exception):
-    """A failure from an OAuth token endpoint.
-
-    Carries Google's own `error`/`error_description`, never the code, the
-    verifier or the token — this string is logged and, for Gmail, stored on the
-    connection row as the reason to reconnect.
-    """
+    """A failure from an OAuth token endpoint."""
 
     def __init__(self, status_code: int, code: str = "", description: str = "") -> None:
         self.status_code = status_code
@@ -141,12 +130,7 @@ class OAuthClient:
         require_refresh_token: bool = False,
         http_client: httpx.Client | None = None,
     ) -> Token:
-        """Swap an authorization code for a token.
-
-        `require_refresh_token` is the Gmail connect flow's: a refresh token is
-        the whole point of that grant, while a plain sign-in never receives one
-        and must not demand it.
-        """
+        """Swap an authorization code for a token."""
         form = {
             "client_id": self.client_id,
             "client_secret": self.client_secret,
@@ -211,11 +195,7 @@ def _text(value: object) -> str:
 
 @dataclass(frozen=True)
 class StateCookie:
-    """The three values a consent round trip parks in one short-lived cookie.
-
-    All three travel together because all three are needed on the callback and
-    none is a secret once the flow completes.
-    """
+    """The three values a consent round trip parks in one short-lived cookie."""
 
     state: str
     verifier: str

@@ -1,10 +1,4 @@
-"""Base settings, loaded from the environment and validated at import time.
-
-A missing-configuration failure names every missing variable at once, because
-one per restart turns first-run setup into a guessing loop. Each helper records
-its failure and returns a placeholder, so loading continues and the exception at
-the bottom carries the complete list.
-"""
+"""Base settings, loaded from the environment and validated at import time."""
 
 from __future__ import annotations
 
@@ -97,12 +91,7 @@ def env_duration(name: str, default: timedelta) -> timedelta:
 
 
 def _database(url: str, name: str) -> dict[str, object]:
-    """Parse a postgres:// URL into Django's DATABASES shape.
-
-    Hand-rolled rather than adding `dj-database-url`: this is fifteen lines, the
-    dependency set is deliberately small, and a dependency whose entire job is one
-    `urlparse` call is not worth the supply-chain surface.
-    """
+    """Parse a postgres:// URL into Django's DATABASES shape."""
     if not url:
         return {}
     parsed = urlparse(url)
@@ -308,14 +297,7 @@ if DEMO_JIRA and not JIRA_PROJECTS:
 
 
 def _encryption_key(raw: str) -> bytes:
-    """Decode and validate the AES-256-GCM key. Accepts hex **or** base64.
-
-    Both encodings, sharing one decoder with the cipher, so two backends against
-    one database derive the same bytes from the same configured string —
-    otherwise every stored credential fails as a tag mismatch that reads like
-    corruption. Validated at import, because a wrong-length key discovered when
-    somebody first pastes an API key is a config mistake turned into a runtime one.
-    """
+    """Decode and validate the AES-256-GCM key. Accepts hex **or** base64."""
     if not raw:
         return b""
     # Imported here, not at module scope: this module executes before the app

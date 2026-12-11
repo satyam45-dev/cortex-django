@@ -1,9 +1,4 @@
-"""The index task's crawl lease.
-
-River had `UniqueOpts` and deduped at the enqueue; Celery has no equivalent, so
-the dedupe is explicit and lives in the task. This is the one named divergence
-in the refresh path, so it gets its own tests.
-"""
+"""The index task's crawl lease."""
 
 from __future__ import annotations
 

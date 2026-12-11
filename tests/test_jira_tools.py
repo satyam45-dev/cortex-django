@@ -1,10 +1,4 @@
-"""The five Jira read tools against recorded response shapes.
-
-Everything upstream is served by an httpx MockTransport, so the suite asserts on
-the exact requests as well as the rendered content — the legacy `/search`
-endpoint is 410 Gone, and "we never call it" is only worth claiming if it is
-checked against the recorded URLs.
-"""
+"""The five Jira read tools against recorded response shapes."""
 
 from __future__ import annotations
 
@@ -32,11 +26,7 @@ PROJECTS_PATH = "/rest/api/3/project/search"
 
 
 class Site:
-    """Serves recorded JSON by path and records every request it was sent.
-
-    A list of payloads for one path is served in order, which is how the two
-    pages of a cursor-paginated search are scripted.
-    """
+    """Serves recorded JSON by path and records every request it was sent."""
 
     def __init__(self, routes: dict[str, Any]) -> None:
         self._routes = {
@@ -538,9 +528,9 @@ def test_an_issue_with_no_comments_says_so_and_cites_nothing() -> None:
 
 
 def test_evidence_ids_are_per_item_and_pairwise_distinct_within_one_run() -> None:
-    """Evidence dedupes per run on (source, external_id) with first-snippet-wins,
-    so a bare key on every row would leave a decision made in comment five —
-    or one of two due-date changes — impossible to cite."""
+    """Evidence dedupes per run on (source, external_id), so each row needs its own id to be
+    citable.
+    """
     site = Site({SEARCH_PATH: SEARCH_ONE_PAGE, **issue_routes()})
     tools = tools_for(site)
 

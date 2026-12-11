@@ -1,7 +1,4 @@
-"""WSGI entrypoint, kept for management tooling that expects one.
-
-Not used to serve this application: see config/asgi.py.
-"""
+"""WSGI entrypoint, kept for management tooling that expects one."""
 
 import os
 

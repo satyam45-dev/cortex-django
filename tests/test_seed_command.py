@@ -1,12 +1,4 @@
-"""`manage.py seed` against mocked Jira, Notion and Gmail sites.
-
-Nothing here reaches the network: each source is served by a stateful
-`httpx.MockTransport` that remembers what was written, which is what makes
-"running it twice creates nothing the second time" assertable rather than
-asserted. The fake sites also carry a project and a label that are *not* ours,
-so "the seeder never writes outside the fixtures" is checked against the
-recorded requests.
-"""
+"""`manage.py seed` against mocked Jira, Notion and Gmail sites."""
 
 from __future__ import annotations
 
@@ -570,11 +562,7 @@ def test_refuses_fixtures_outside_the_configured_projects(
 
 
 def test_history_is_performed_rather_than_declared() -> None:
-    """Create, then comments, then one PUT per due-date change, then transitions.
-
-    Jira refuses to backdate `created` or accept injected changelog rows, so the
-    ordering here *is* the history the agent later reads.
-    """
+    """Create, then comments, then one PUT per due-date change, then transitions."""
     site = FakeJira()
     company = load_company(COMPANY)
     issues = load_issues(ISSUES)

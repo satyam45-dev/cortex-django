@@ -1,9 +1,4 @@
-"""The one path to `user_llm_keys`.
-
-Ports `internal/keys/service.go`. Everything above this handles either
-ciphertext or short-lived plaintext; nothing else in the codebase touches the
-cipher.
-"""
+"""The one path to `user_llm_keys`."""
 
 from __future__ import annotations
 
@@ -18,11 +13,7 @@ class NoKeyError(Exception):
 
 
 class UnusableKeyError(Exception):
-    """A stored key exists but cannot be decrypted.
-
-    Like `NoKeyError` it does not heal on retry — the user must re-add their key
-    — which is what separates both from a transient database failure.
-    """
+    """A stored key exists but cannot be decrypted."""
 
 
 class KeyService:

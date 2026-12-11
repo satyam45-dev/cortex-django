@@ -1,11 +1,4 @@
-"""The `run_events` transcript: types, payloads, and the append.
-
-An append-only log with a gap-free `seq` per run, and the system's only durable
-record of *how* an answer was reached. The trace panel streams these rows, and
-pause/resume rebuilds the model's transcript from them alone — which is why
-payload completeness is a hard requirement: a turn that is not recorded is a
-turn a resumed run never saw.
-"""
+"""The `run_events` transcript: types, payloads, and the append."""
 
 from __future__ import annotations
 
@@ -64,11 +57,7 @@ class EventMessage(BaseModel):
 
 
 class EventToolCall(BaseModel):
-    """A model tool-call request as stored in a payload.
-
-    `arguments` is always valid JSON so the payload can be stored as jsonb;
-    `arguments_raw` keeps what the model literally emitted when it was not.
-    """
+    """A model tool-call request as stored in a payload."""
 
     id: str
     name: str
@@ -77,9 +66,7 @@ class EventToolCall(BaseModel):
 
 
 class EventEvidence(BaseModel):
-    """A second copy of what the evidence table holds. Both are load-bearing:
-    the table is what citations join against, this is what makes a run
-    replayable from the log alone."""
+    """A second copy of what the evidence table holds."""
 
     source: str
     external_id: str
@@ -197,9 +184,9 @@ class RunFailedPayload(BaseModel):
 
 
 class ActionProposedPayload(BaseModel):
-    """`payload` is the proposal verbatim, and the approval card renders it
-    field by field from here. Never summarized: approving a paraphrase of an
-    email is not approving the email."""
+    """`payload` is the proposal verbatim, and the approval card renders it field by field from
+    here. Never summarized: approving a paraphrase of an email is not approving the email.
+    """
 
     iteration: int
     action_id: UUID
@@ -265,12 +252,7 @@ class RunResumedPayload(BaseModel):
 
 
 def normalize_args(raw: str) -> Any:
-    """Make model-produced arguments safe to store as jsonb.
-
-    An empty or invalid blob becomes `{}` so the payload is always valid JSON —
-    a truncated stream yields something like `{"q":`, and embedding that used to
-    take a whole run down over one recoverable bad call.
-    """
+    """Make model-produced arguments safe to store as jsonb."""
     trimmed = raw.strip()
     if not trimmed:
         return {}
@@ -289,15 +271,7 @@ def is_valid_json(raw: str) -> bool:
 
 
 def to_event_tool_call(call_id: str, name: str, arguments: str) -> EventToolCall:
-    """Keep the literal argument text whenever storing it as jsonb would not
-    reproduce it byte for byte — invalid JSON, or valid JSON whose whitespace
-    the round trip through a JSON column would lose.
-
-    Replay has to be exact: a resumed run re-sends these arguments to the model,
-    and a transcript that differs from the one the loop used is a conversation
-    that never happened. Whitespace alone is not information, so " " is dropped
-    rather than replayed where `normalize_args` already gives a usable `{}`.
-    """
+    """Keep the literal argument text when a jsonb round trip would change it."""
     trimmed = arguments.strip()
     normalized = normalize_args(arguments)
     raw = trimmed if trimmed and trimmed != json.dumps(normalized) else None
@@ -305,13 +279,7 @@ def to_event_tool_call(call_id: str, name: str, arguments: str) -> EventToolCall
 
 
 def append_event(run_id: UUID, event_type: str, payload: BaseModel) -> None:
-    """Write the next row, computing `seq` inside the INSERT.
-
-    Tracking it in Python would collide with the unique (run, seq) constraint on
-    a resumed or retried run. The aggregate is not atomic at READ COMMITTED; the
-    constraint turns the race into a loud error rather than a silent gap, and
-    the claim keeps one worker per run.
-    """
+    """Write the next row, computing `seq` inside the INSERT."""
     encoded = json.dumps(payload.model_dump(mode="json", exclude_none=True))
     with connection.cursor() as cursor:
         cursor.execute(

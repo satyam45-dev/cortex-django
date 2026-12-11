@@ -1,11 +1,4 @@
-"""The Jira write surface: create, update, comment, transition. Four tools, none
-of which changes anything.
-
-Each validates against the live project and returns the finished request as a
-proposal. Those checks are reads, so they run before approval: an issue type
-Jira will refuse should reach the model as a correctable mistake, not as a
-failure after a person approved it. There is no delete tool, and no way to one.
-"""
+"""The Jira write surface: create, update, comment, transition."""
 
 from __future__ import annotations
 

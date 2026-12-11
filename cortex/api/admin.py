@@ -1,8 +1,4 @@
-"""POST /api/admin/index — queue a reindex of the vector store.
-
-Queued, not performed: a full crawl of three sources takes minutes. The
-user-facing path is POST /api/documents/refresh, gated by a cooldown instead.
-"""
+"""POST /api/admin/index — queue a reindex of the vector store."""
 
 from __future__ import annotations
 

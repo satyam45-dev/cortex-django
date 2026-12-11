@@ -1,11 +1,4 @@
-"""The citation pass.
-
-A second, structured call re-reads the loop's prose against the numbered list of
-what the run fetched, and returns it with inline `[n]` markers. The model never
-sees an evidence UUID — it cites by the seq it was shown, because opaque ids
-copied back point at nothing — and the pass can never fail the run: a dozen paid
-calls are already spent, so every failure path stores the uncited draft.
-"""
+"""The citation pass."""
 
 from __future__ import annotations
 
@@ -195,14 +188,7 @@ def parse_citation_draft(raw: str) -> CitationDraft:
 def apply_citations(
     draft: CitationDraft, evidence_count: int
 ) -> tuple[str, list[ResolvedCitation], int]:
-    """Validate and renumber a model-produced citation draft.
-
-    Pure over the model's output, so the hallucinated-citation guard is testable
-    alone. In order: drop citations outside `1..evidence_count` and repeated
-    markers (the guard — a four-item run can still cite [9]); renumber surviving
-    markers from 1 in order of appearance and delete unbacked ones; drop
-    citations the model listed but never placed, which nothing would render.
-    """
+    """Validate and renumber a model-produced citation draft."""
     dropped = 0
     by_marker: dict[int, DraftCitation] = {}
     for candidate in draft.citations:
@@ -258,11 +244,7 @@ def _in_range(value: Any, evidence_count: int) -> bool:
 
 
 def render_evidence(rows: Sequence[Evidence]) -> str:
-    """Format the numbered list the model cites against.
-
-    The number leading each line is `evidence.seq` and is the only handle the
-    model is given; everything else exists so it can tell items apart.
-    """
+    """Format the numbered list the model cites against."""
     lines: list[str] = []
     for row in rows:
         line = f"[{row.seq}] {row.source} {row.external_id}"

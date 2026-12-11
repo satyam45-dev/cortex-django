@@ -1,9 +1,4 @@
-"""`manage.py index` — drive the indexer from the command line.
-
-The indexer's HTTP surface arrives with the Sources UI; until then this is how a
-crawl is started, and it is also how the acceptance test proves the second run of
-an unchanged corpus embeds nothing.
-"""
+"""`manage.py index` — drive the indexer from the command line."""
 
 from __future__ import annotations
 

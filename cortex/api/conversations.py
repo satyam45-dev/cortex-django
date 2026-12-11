@@ -1,8 +1,4 @@
-"""GET /api/conversations and GET /api/conversations/{id}/messages.
-
-How a reopened conversation gets its history back, and — through `agent_run_id`
-— how its [n] markers stay clickable long after the SSE stream is gone.
-"""
+"""GET /api/conversations and GET /api/conversations/{id}/messages."""
 
 from __future__ import annotations
 
@@ -28,12 +24,7 @@ class ConversationResponse(Schema):
 
 
 class MessageResponse(Schema):
-    """Mirrors `Message` in the frozen contract.
-
-    `agent_run_id` is null for user messages and for assistant messages recorded
-    before the link existed; when set, it is how the frontend reaches
-    `GET /api/runs/{id}/trace` to resolve that message's [n] markers.
-    """
+    """Mirrors `Message` in the frozen contract."""
 
     id: UUID
     role: str

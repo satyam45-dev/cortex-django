@@ -1,6 +1,6 @@
-"""The Notion client and its two read tools against a mocked API: the cursor
-loop, trashed pages, id normalization, the shared block budget, and what an
-empty search is allowed to claim."""
+"""The Notion client and its two read tools against a mocked API: the cursor loop, trashed pages,
+id normalization, the shared block budget, and what an empty search is allowed to claim.
+"""
 
 from __future__ import annotations
 

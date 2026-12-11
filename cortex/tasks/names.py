@@ -1,11 +1,4 @@
-"""Task names and queue names, in one place.
-
-Constants rather than literals because the enqueue and worker sides are joined
-only by string equality, and a typo fails as a run that silently never starts.
-The three queues are separated by how long they hold a worker: a run is tens of
-seconds of paid calls, a crawl is minutes, and a write is one request somebody
-is sitting and waiting for.
-"""
+"""Task names and queue names, in one place."""
 
 from __future__ import annotations
 

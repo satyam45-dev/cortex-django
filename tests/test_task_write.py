@@ -1,9 +1,4 @@
-"""The execute_write task: the only code that can cause a side effect upstream.
-
-The exactly-once property is one line — the compare-and-set that claims the row
-happens BEFORE the upstream call — so the assertions here count requests on the
-mock transport rather than trusting a status column.
-"""
+"""The execute_write task: the only code that can cause a side effect upstream."""
 
 from __future__ import annotations
 
@@ -122,9 +117,9 @@ def test_a_task_run_twice_performs_the_write_once(
 def test_an_attempt_that_died_mid_send_is_never_re_sent(
     user: User, recording_enqueuer: RecordingEnqueuer
 ) -> None:
-    """Whether the write reached the upstream system is genuinely unknown, and
-    retrying a write that may already have landed is worse than reporting the
-    uncertainty."""
+    """Whether the write reached the upstream system is genuinely unknown, and retrying a write
+    that may already have landed is worse than reporting the uncertainty.
+    """
     run = a_run(user)
     action = an_action(user, run, status="executing")
     mailbox = Mailbox()
@@ -227,9 +222,7 @@ def test_an_upstream_error_fails_the_row_without_failing_the_task(
 
 
 def test_a_failing_writer_factory_leaves_the_row_approved(user: User) -> None:
-    """Claiming first would leave the row `executing` with nothing sent, and the
-    retry would then read that as a crash mid-send: an approval spent and a
-    misleading audit record for a write that provably never left."""
+    """Claiming first would make a never-sent write look like a crash mid-send."""
     action = an_action(user, a_run(user))
     attempts: list[int] = []
     mailbox = Mailbox()

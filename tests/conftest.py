@@ -1,10 +1,4 @@
-"""Shared pytest fixtures.
-
-The fake enqueuers live here rather than in `cortex/` on purpose. `FakeProvider`
-is production code because the eval harness and the management commands script a
-model with it; nothing outside a test ever wants a queue that refuses to queue,
-so these stay on this side of the boundary.
-"""
+"""Shared pytest fixtures."""
 
 from __future__ import annotations
 
@@ -35,20 +29,12 @@ def user(db: None, dev_user_email: str) -> User:
 
 @pytest.fixture
 def other_user(db: None) -> User:
-    """Somebody else — the second user every ownership assertion needs.
-
-    Ownership predicates are invisible until a second user exists: with one
-    user, a handler that forgot the owner filter passes every test.
-    """
+    """Somebody else — the second user every ownership assertion needs."""
     return User.objects.create(email="someone.else@example.com")
 
 
 def sign_in(client: Client, user: User) -> Client:
-    """Give a test client a session cookie for `user`.
-
-    Built through the configured session engine rather than by calling the login
-    endpoint, so a handler test never depends on a round trip to Google.
-    """
+    """Give a test client a session cookie for `user`."""
     from django.conf import settings
 
     engine = import_module(str(settings.SESSION_ENGINE))
@@ -113,12 +99,7 @@ class RecordingEnqueuer:
 
 
 class ExplodingEnqueuer(RecordingEnqueuer):
-    """An `Enqueuer` whose broker is unreachable.
-
-    The default for handler tests that are not *about* queueing: a handler that
-    quietly queues something the test did not expect should fail loudly, not
-    pass.
-    """
+    """An `Enqueuer` whose broker is unreachable."""
 
     def enqueue_agent_run(self, run_id: UUID) -> None:
         raise RuntimeError("broker unreachable")

@@ -1,9 +1,4 @@
-"""Who the API thinks is calling, and the two endpoints that report it.
-
-Resolution is session cookie **or** static bearer, never one falling back to the
-other, and the bearer is deliberately not a person: it is admin, and it is a
-machine, because write approvals later need that difference.
-"""
+"""Who the API thinks is calling, and the two endpoints that report it."""
 
 from __future__ import annotations
 

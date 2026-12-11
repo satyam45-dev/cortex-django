@@ -1,11 +1,4 @@
-"""The one path to `user_connections`.
-
-Ports `internal/connections/service.go`, mirroring `KeyService`: everything above
-this handles either ciphertext or short-lived plaintext, and nothing else in the
-codebase touches the cipher. `identity` is the one thing a connection will show
-back, and it holds display facts only — a site URL, an account name, a mailbox
-address. Nothing secret ever goes in it.
-"""
+"""The one path to `user_connections`."""
 
 from __future__ import annotations
 
@@ -111,12 +104,7 @@ class ConnectionService:
         credentials: JiraCredentials | NotionCredentials | GmailCredentials,
         identity: dict[str, str],
     ) -> None:
-        """Encrypt and store one source's credentials.
-
-        Reconnecting replaces the credential and clears `status`/`last_error` in
-        the same write, and leaves `writes_enabled` alone — revoking a
-        permission has to be something somebody asks for.
-        """
+        """Encrypt and store one source's credentials."""
         if not valid_source(source):
             raise ValueError(f"connections: unknown source {source!r}")
         ciphertext = self._cipher.encrypt(json.dumps(asdict(credentials)))
@@ -173,20 +161,15 @@ class ConnectionService:
             raise NoConnectionError("connections: no connection on file")
 
     def mark_error(self, user_id: UUID, source: str, msg: str) -> None:
-        """Record that a stored credential stopped working.
-
-        The row is KEPT, so the UI can say "reconnect" and the user's runs stay
-        in user mode — an errored source is dropped from a run's registry, never
-        silently replaced by demo data. `msg` must be a safe provider message.
-        """
+        """Record that a stored credential stopped working."""
         UserConnection.objects.filter(user_id=user_id, source=source).update(
             status=STATUS_ERROR, last_error=msg
         )
 
     def set_writes_enabled(self, user_id: UUID, source: str, enabled: bool) -> None:
-        """A pure database flip with no network call, which is what makes
-        disabling writes — needing no permission at all — independent of any
-        upstream system being reachable."""
+        """A pure database flip with no network call, which is what makes disabling writes —
+        needing no permission at all — independent of any upstream system being reachable.
+        """
         updated = UserConnection.objects.filter(user_id=user_id, source=source).update(
             writes_enabled=enabled
         )
@@ -204,12 +187,7 @@ class ConnectionService:
         User.objects.filter(id=user_id).update(use_demo_workspace=value)
 
     def has_sources(self, user_id: UUID) -> bool:
-        """Whether this user's runs would have anything at all to search.
-
-        The chat handler calls it before creating anything, so a user with
-        nothing connected gets a conflict that routes them to Connections rather
-        than a run row that exists only to fail.
-        """
+        """Whether this user's runs would have anything at all to search."""
         count = UserConnection.objects.filter(user_id=user_id).count()
         resolved = mode(count, self.use_demo(user_id))
         if resolved == MODE_NONE:
@@ -222,13 +200,7 @@ class ConnectionService:
 
 
 def mode(connection_count: int, use_demo: bool) -> str:
-    """Which workspace a user's runs see.
-
-    Zero connections no longer means demo: that made the operator's real mailbox
-    and Jira the default identity of every new account. User mode is
-    all-or-nothing, and an errored connection still counts as one, so a broken
-    credential never silently swaps real sources for demo data.
-    """
+    """Which workspace a user's runs see."""
     if use_demo:
         # The toggle wins over connections: a user with sources connected can
         # still ask to see the demo workspace.
@@ -239,26 +211,14 @@ def mode(connection_count: int, use_demo: bool) -> str:
 
 
 def gmail_can_send(credentials: GmailCredentials) -> bool:
-    """Whether a stored Gmail credential carries the send scope.
-
-    The entries are scanned rather than the whole string tested, because Google
-    returns granted scopes in an unpredictable order and may include others.
-    """
+    """Whether a stored Gmail credential carries the send scope."""
     from cortex.tools.gmail.oauth import SCOPE_SEND
 
     return SCOPE_SEND in credentials.scopes.split()
 
 
 def validate_jira_base_url(raw: str) -> str:
-    """Normalise and vet a user-supplied Jira site URL.
-
-    The server fetches this URL — at paste time and on every run — so it is an
-    SSRF surface. HTTPS is required (every Jira Cloud site is HTTPS, and plain
-    HTTP would both hand the pasted token to a cleartext host and invite probing
-    internal services); loopback is exempt for local development. Userinfo, a
-    query and a fragment have no place in a site URL and are refused rather than
-    silently dropped.
-    """
+    """Normalise and vet a user-supplied Jira site URL."""
     trimmed = raw.strip().rstrip("/")
     parsed = urlsplit(trimmed)
     if not parsed.netloc or not parsed.hostname:

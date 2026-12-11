@@ -1,11 +1,4 @@
-"""The Ninja API instance and its error handling.
-
-There is no CSRF switch to set here: Ninja 1.x ties enforcement to `django_auth`,
-which this project does not use, and `CsrfViewMiddleware` is deliberately absent
-— the defence is one exact CORS origin plus the required JSON content type.
-`openapi_url=None` goes with `docs_url=None`, since serving the schema alone
-still publishes an authenticated API's whole surface to anonymous callers.
-"""
+"""The Ninja API instance and its error handling."""
 
 from __future__ import annotations
 
@@ -40,23 +33,13 @@ def handle_api_error(request: HttpRequest, exc: ApiError) -> HttpResponse:
 
 @api.exception_handler(AuthenticationError)
 def handle_unauthenticated(request: HttpRequest, exc: AuthenticationError) -> HttpResponse:
-    """Ninja's default body is `{"detail": ...}`, which no client path reads.
-
-    One message for every cause — no session, an unknown one, a wrong bearer —
-    because telling a caller which of those it was is free help.
-    """
+    """Ninja's default body is `{"detail": ...}`, which no client path reads."""
     return api.create_response(request, {"error": "unauthorized"}, status=401)
 
 
 @api.exception_handler(ValidationError)
 def handle_validation_error(request: HttpRequest, exc: ValidationError) -> HttpResponse:
-    """Ninja's default is `{"detail": [...]}`, which no frontend code path reads.
-
-    The client renders `body.error` or falls back to a status-derived string, so
-    a default-shaped validation failure reaches the user as "request failed
-    (422)" — technically an error, practically useless. Collapsing to the first
-    problem keeps the contract and says something actionable.
-    """
+    """Ninja's default is `{"detail": [...]}`, which no frontend code path reads."""
     first: dict[str, Any] = exc.errors[0] if exc.errors else {}
     location = ".".join(str(p) for p in first.get("loc", ()) if p not in ("body", "payload"))
     message = first.get("msg", "invalid request")
@@ -71,8 +54,6 @@ def handle_404(request: HttpRequest, exc: Http404) -> HttpResponse:
 
 @api.exception_handler(Exception)
 def handle_unexpected(request: HttpRequest, exc: Exception) -> HttpResponse:
-    """The catch-all. The message is deliberately generic and the detail is
-    logged, never returned: an unhandled exception's string routinely carries a
-    query, a URL or a credential."""
+    """The catch-all."""
     logger.exception("unhandled error serving %s", request.path)
     return api.create_response(request, {"error": "internal error"}, status=500)

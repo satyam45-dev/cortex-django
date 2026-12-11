@@ -1,10 +1,4 @@
-"""The loop driving the real Jira tools, with only the network faked.
-
-Everything else in the suite exercises the loop against stub tools or the tools
-against a mock transport. This joins the two, so a mismatch between the tool
-contract and what the loop does with it is caught here rather than by the first
-paid run.
-"""
+"""The loop driving the real Jira tools, with only the network faked."""
 
 from __future__ import annotations
 

@@ -1,8 +1,4 @@
-"""The two read-only Notion tools.
-
-Read-only is a deliberate boundary: the agent gets search and retrieval, never
-page creation or edits. The seeder writes, but it is a CLI an operator runs.
-"""
+"""The two read-only Notion tools."""
 
 from __future__ import annotations
 

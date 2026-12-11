@@ -1,11 +1,4 @@
-"""The database schema as it exists in Postgres.
-
-Asserted against the real database rather than against the model definitions,
-because the thing that has to be right is what the migration produced. A model
-with the wrong `db_table` still passes every ORM test — the ORM uses the same
-wrong name for reading and writing — and only diverges from the Go backend, or
-from a hand-written query, which is precisely where it would be found last.
-"""
+"""The database schema as it exists in Postgres."""
 
 from __future__ import annotations
 
@@ -48,13 +41,7 @@ def scalar_rows(sql: str, *params: object) -> list[tuple[object, ...]]:
 
 
 def test_no_model_change_is_missing_its_migration() -> None:
-    """The single most common Django regression, and an invisible one.
-
-    A model edited without a migration compiles, type-checks and passes every
-    test against a development database that already has the column — and then
-    fails on deploy. Go has no equivalent failure mode, because sqlc regenerates
-    from the DDL.
-    """
+    """The single most common Django regression, and an invisible one."""
     try:
         call_command("makemigrations", "--check", "--dry-run", verbosity=0)
     except SystemExit as exc:  # --check exits non-zero when changes are pending
@@ -77,13 +64,7 @@ def test_both_extensions_are_installed() -> None:
 
 
 def test_document_chunks_carries_an_hnsw_cosine_index() -> None:
-    """HNSW rather than ivfflat, and cosine rather than L2 — both load-bearing.
-
-    ivfflat builds its lists from the rows present at creation, and a migration
-    creates this on an empty table, so it would need a rebuild after the first
-    crawl; HNSW is incremental. The opclass must match the `<=>` operator, or the
-    planner ignores the index and pgvector merely looks slow.
-    """
+    """HNSW rather than ivfflat, and cosine rather than L2 — both load-bearing."""
     rows = scalar_rows(
         "SELECT indexdef FROM pg_indexes WHERE tablename = 'document_chunks' AND indexname = %s",
         "document_chunks_embedding_idx",
@@ -161,9 +142,7 @@ def test_deleting_a_run_keeps_the_conversation_history(owner: User) -> None:
 
 
 def test_two_users_without_a_google_subject_do_not_collide(db: None) -> None:
-    """Uniqueness on google_sub is a partial index for a reason: the dev, eval
-    and bearer-token users never sign in through Google, and a plain unique
-    column would make the second such user a constraint violation."""
+    """google_sub is a partial unique index: dev, eval and token users never sign in with Google."""
     User.objects.create(email=f"a-{uuid.uuid4()}@example.com")
     User.objects.create(email=f"b-{uuid.uuid4()}@example.com")
     assert User.objects.filter(google_sub__isnull=True).count() >= 2

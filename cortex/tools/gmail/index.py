@@ -1,11 +1,4 @@
-"""The Gmail indexing crawl.
-
-Ports `internal/tools/gmail/index.go`. It lives here so it can reuse
-`index_query`, `get_message` and `extract_body`. The scope reuse is the part that
-matters: `GMAIL_QUERY_SCOPE` is what confines Cortex to the seeded fixtures, and
-an indexer that ignored it would quietly copy the operator's personal mail into
-the vector store — permanently, and where a citation could surface it.
-"""
+"""The Gmail indexing crawl."""
 
 from __future__ import annotations
 
@@ -30,13 +23,7 @@ class GmailSource:
         return SOURCE_GMAIL
 
     def fetch_all(self) -> list[Document]:
-        """Crawl the mailbox within the configured scope.
-
-        Two round trips per message is Gmail's shape: the list endpoint returns
-        bare ids and the body only comes from a full fetch. A message that fails
-        to fetch is skipped — anything else would let one id deleted between the
-        list call and the fetch call cost the entire crawl.
-        """
+        """Crawl the mailbox within the configured scope."""
         documents: list[Document] = []
         for message_id in self._client.list_message_ids(self._limit):
             try:

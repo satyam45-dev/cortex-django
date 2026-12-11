@@ -1,9 +1,4 @@
-"""The Sources view: GET /api/documents, the detail drawer, and Refresh.
-
-Neither listing endpoint is user-scoped — the index belongs to the deployment —
-so the assertions here are about the shape the tabs and the search box read,
-and about the cooldown that stands in for an admin check on the refresh.
-"""
+"""The Sources view: GET /api/documents, the detail drawer, and Refresh."""
 
 from __future__ import annotations
 

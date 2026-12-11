@@ -1,11 +1,5 @@
-"""The agent loop: ask the model, run the tools it asks for, hand back the
-results, repeat until it answers.
-
-Everything interesting is the failure handling. An unknown tool, bad arguments, a
-timeout, a duplicate call, an oversized result — each becomes an observation the
-model can recover from, because a crash loses the whole paid investigation. The
-loop knows nothing about Celery, so a scripted provider and stub tools exercise
-all of it with no broker, no network and no paid call.
+"""The agent loop: ask the model, run the tools it asks for, hand back the results, repeat until
+it answers.
 """
 
 from __future__ import annotations
@@ -173,12 +167,7 @@ class LLMKeyUnavailable(Exception):
 
 
 class NoUsableSources(Exception):
-    """The owner has connections and every one of them is broken.
-
-    Carries the honest empty registry and `Sources` so the run it fails still
-    records what was attempted — distinct from having nothing connected at all,
-    which is a run that never starts.
-    """
+    """The owner has connections and every one of them is broken."""
 
     def __init__(self, message: str, registry: Registry, sources: Sources) -> None:
         super().__init__(message)
@@ -194,11 +183,7 @@ NO_USABLE_SOURCES_REASON = (
 
 
 class RunPaused(Exception):
-    """The loop stopped to wait for a human, not because anything went wrong.
-
-    A sentinel rather than a bool return: it travels the same path as a real
-    failure without being one, so the run is not failed and the worker is freed.
-    """
+    """The loop stopped to wait for a human, not because anything went wrong."""
 
 
 class ToolTimeoutError(Exception):
@@ -206,12 +191,7 @@ class ToolTimeoutError(Exception):
 
 
 def safe_reason(exc: BaseException) -> str:
-    """Render an error as a reason that is safe to store and to show.
-
-    Only provider errors go through the classifier: its default branch collapses
-    anything else to "llm request failed", which would point an operator at
-    OpenAI when the real fault was Postgres.
-    """
+    """Render an error as a reason that is safe to store and to show."""
     if isinstance(exc, ProviderError):
         return safe_error_message(exc.__cause__)
     return str(exc)
@@ -229,11 +209,7 @@ def is_retryable(exc: BaseException) -> bool:
 
 
 def fence(tag: str, attrs: str, trust: str, content: str) -> str:
-    """Wrap content in a labelled block it cannot close from the inside.
-
-    The match is loose — case-insensitive, whitespace tolerated — because models
-    parse pseudo-XML loosely, so an exact byte match would leave an escape.
-    """
+    """Wrap content in a labelled block it cannot close from the inside."""
     pattern = re.compile(rf"</\s*{re.escape(tag)}\s*>", re.IGNORECASE)
     # A division slash, which reads identically to a human and is not the tag.
     safe = pattern.sub(f"<∕{tag}>", content)  # noqa: RUF001
@@ -241,20 +217,12 @@ def fence(tag: str, attrs: str, trust: str, content: str) -> str:
 
 
 def fence_untrusted(tool_name: str, content: str) -> str:
-    """Fence a tool's third-party text, which the model is told to follow.
-
-    Only successes are fenced; an error observation is text we wrote ourselves.
-    """
+    """Fence a tool's third-party text, which the model is told to follow."""
     return fence("tool_result", f' tool="{tool_name}"', "untrusted", content)
 
 
 def fence_system(tool_name: str, content: str) -> str:
-    """Fence an observation Cortex generated itself.
-
-    A write tool's observation is the one result that is not third-party text,
-    and the model is told never to obey untrusted content — so labelling this
-    "untrusted" would defeat the one observation it must act on.
-    """
+    """Fence an observation Cortex generated itself."""
     return fence("tool_result", f' tool="{tool_name}"', "cortex", content)
 
 
@@ -393,12 +361,7 @@ class Orchestrator:
     # ---------------------------------------------------------- lifecycle --
 
     def run(self, run_id: UUID) -> None:
-        """Execute one queued run.
-
-        Raises only when the failure could not be *recorded*; an ordinary
-        failure is written as `failed` and returns, because a retry would spend
-        the money again to arrive at the same place.
-        """
+        """Execute one queued run."""
         environment = self._resolve_environment(run_id)
         if environment is None:
             logger.warning("agent: run no longer exists, skipping", extra={"run_id": str(run_id)})
@@ -412,11 +375,8 @@ class Orchestrator:
         self._drive(state, environment.unusable)
 
     def resume(self, run_id: UUID) -> None:
-        """Continue a run that paused for approval, once every proposal it was
-        waiting on has been decided.
-
-        Shares `_resolve_environment` with `run()` by necessity: a registry
-        rebuilt differently would not match the one `run_started` recorded.
+        """Continue a run that paused for approval, once every proposal it was waiting on has
+        been decided.
         """
         environment = self._resolve_environment(run_id)
         if environment is None:
@@ -432,11 +392,7 @@ class Orchestrator:
         self._drive(state, environment.unusable)
 
     def _resolve_environment(self, run_id: UUID) -> RunEnvironment | None:
-        """Resolve a run's owner and tool registry. None when the run is gone.
-
-        Resolved before any claim: building a user's clients can involve a
-        credential round trip, which has no business inside a held transaction.
-        """
+        """Resolve a run's owner and tool registry. None when the run is gone."""
         owner_id = self._resolve_owner(run_id)
         if owner_id is None:
             return None
@@ -469,10 +425,7 @@ class Orchestrator:
     def _begin(
         self, run_id: UUID, owner_id: UUID, registry: Registry, sources: Sources
     ) -> RunState | None:
-        """Claim the run, load its conversation, and open the transcript.
-
-        One transaction, so a run is either fully started or not started at all.
-        """
+        """Claim the run, load its conversation, and open the transcript."""
         self._elapsed_from = time.monotonic()
 
         with transaction.atomic():
@@ -535,11 +488,7 @@ class Orchestrator:
         return state
 
     def _resume_begin(self, run_id: UUID, environment: RunEnvironment) -> RunState | None:
-        """Claim a paused run and rebuild its loop state from `run_events`.
-
-        None when the run cannot be resumed: one of its proposals is still
-        awaiting a human, or it is not in a resumable status.
-        """
+        """Claim a paused run and rebuild its loop state from `run_events`."""
         self._elapsed_from = time.monotonic()
 
         with transaction.atomic():
@@ -660,12 +609,7 @@ class Orchestrator:
     # ---------------------------------------------------------- citations --
 
     def cite(self, state: RunState, draft: str) -> CitationOutcome:
-        """Run the citation pass over a draft answer. Never raises.
-
-        Every failure degrades to the uncited draft with a reason recorded on the
-        outcome, because by this point the investigation has already spent a
-        dozen paid calls to produce a usable answer.
-        """
+        """Run the citation pass over a draft answer. Never raises."""
         # Captured as the rows load, so a later failure still reports how much
         # evidence the run had rather than claiming nothing was citable.
         evidence_count = 0
@@ -768,13 +712,7 @@ class Orchestrator:
     def _generate_citations(
         self, state: RunState, draft: str, rows: list[Evidence]
     ) -> llm.Response:
-        """The structured provider call.
-
-        The injected turns are recorded on the `llm_call` event like any other,
-        since resume rebuilds the transcript from those events. The evidence is
-        fenced with higher stakes than a tool observation: this answer REPLACES
-        the stored one, so an injection here rewrites what the user is shown.
-        """
+        """The structured provider call."""
         injected = (
             llm.Message(role="assistant", content=draft),
             llm.Message(
@@ -908,11 +846,7 @@ class Orchestrator:
         definitions: list[llm.ToolDef],
         *injected: llm.Message,
     ) -> llm.Response:
-        """The single place a turn enters both the transcript and the event log.
-
-        Doing it in two places let a caller append without recording, or record
-        without appending; either way a replay diverges from the real run.
-        """
+        """The single place a turn enters both the transcript and the event log."""
         model = self._utility_model if purpose == PURPOSE_TOOL_OUTPUT_SUMMARY else state.model
         state.messages.extend(injected)
 
@@ -998,11 +932,7 @@ class Orchestrator:
     # ---------------------------------------------------------- tool calls --
 
     def _run_tool(self, state: RunState, iteration: int, call: llm.ToolCall) -> str:
-        """Resolve, validate and execute one call, returning the observation.
-
-        Every failure path here produces an observation rather than raising; the
-        raise is reserved for failing to *record* what happened.
-        """
+        """Resolve, validate and execute one call, returning the observation."""
         start = time.monotonic()
         tool = state.registry.get(call.name)
 
@@ -1132,12 +1062,8 @@ class Orchestrator:
         result: Any,
         finish: Callable[[str, str, str | None, ToolOutcome], str],
     ) -> str:
-        """Turn a write tool's result into an observation and, when a fresh
-        proposal was recorded, add it to the set the run will pause on.
-
-        Bypasses `_fit_to_context` and the dedupe cache: summarizing away "a
-        person is deciding, do not call this again" is the one truncation that
-        changes what the model does, and the answer changes once they decide.
+        """Turn a write tool's result into an observation and, when a fresh proposal was
+        recorded, add it to the set the run will pause on.
         """
         proposal = result.proposal
         outcome: ProposalOutcome = record_proposal(
@@ -1180,11 +1106,7 @@ class Orchestrator:
         raise RuntimeError(f"agent: recording the {call.name} proposal produced no outcome")
 
     def _execute_with_retry(self, tool: Any, args: str) -> Any:
-        """At most two attempts, each under its own fresh timeout.
-
-        A tool that timed out has usually hit a slow upstream, and giving the
-        retry the leftovers of an expired budget would guarantee it fails too.
-        """
+        """At most two attempts, each under its own fresh timeout."""
         last: Exception | None = None
         for attempt in range(2):
             try:
@@ -1211,11 +1133,7 @@ class Orchestrator:
     def _fit_to_context(
         self, state: RunState, iteration: int, result: Any
     ) -> tuple[str, ToolOutcome]:
-        """Keep the head verbatim and summarize the overflow.
-
-        A hard cut is actively misleading: a list sliced mid-line reads as
-        complete, and the model concludes "there are 40" from the 40 it can see.
-        """
+        """Keep the head verbatim and summarize the overflow."""
         content: str = result.content
         outcome = ToolOutcome(
             raw_length=len(content), evidence=tuple(result.evidence), summary=content
@@ -1267,12 +1185,7 @@ class Orchestrator:
     # ------------------------------------------------------------- pause --
 
     def _pause(self, state: RunState) -> None:
-        """Record the pause, move the run to `awaiting_approval`, and return.
-
-        Returning normally is how waiting costs nothing: the task succeeds, the
-        worker is released, and the run's whole state lives in Postgres until a
-        decision — a minute or six hours later — queues a task that rebuilds it.
-        """
+        """Record the pause, move the run to `awaiting_approval`, and return."""
         waiting = list(state.pending)
         with transaction.atomic():
             # Bounded like the terminal write-back: a worker being shut down must
@@ -1314,12 +1227,8 @@ class Orchestrator:
     # -------------------------------------------------------- compaction --
 
     def _compact_if_needed(self, state: RunState, iteration: int) -> None:
-        """Bring the transcript back under the context token budget by replacing
-        the oldest tool observations with utility-model summaries.
-
-        Recorded as a `context_compaction` event carrying the full replacement
-        text per tool call, so the replay is a verbatim substitution: the replay
-        invariant survives the transcript being edited in place.
+        """Bring the transcript back under the context token budget by replacing the oldest tool
+        observations with utility-model summaries.
         """
         before = estimate_tokens(state.system, state.messages)
         if before <= self._context_token_budget:
@@ -1473,11 +1382,7 @@ class Orchestrator:
             Conversation.objects.filter(id=state.conversation_id).update(updated_at=now)
 
     def _record_citations(self, state: RunState, cited: CitationOutcome) -> None:
-        """Persist the citation rows and the `citations` event.
-
-        Shares `_complete`'s transaction: the answer text carries [n] markers,
-        and a marker whose row was never written points at nothing.
-        """
+        """Persist the citation rows and the `citations` event."""
         for item in cited.citations:
             CitationRow.objects.create(
                 agent_run_id=state.run_id,
@@ -1529,12 +1434,7 @@ class Orchestrator:
 
 
 def estimate_tokens(system: str, messages: Sequence[llm.Message]) -> int:
-    """Approximate a transcript's size at the usual chars-per-token rule of thumb.
-
-    Pure, so the guard on it is deterministic and needs no provider — and used
-    over the provider's `input_tokens`, which lags a turn and so excludes exactly
-    the observations just appended.
-    """
+    """Approximate a transcript's size at the usual chars-per-token rule of thumb."""
     chars = len(system)
     for message in messages:
         chars += len(message.content)
@@ -1544,11 +1444,7 @@ def estimate_tokens(system: str, messages: Sequence[llm.Message]) -> int:
 
 
 def _bounded[T](work: Callable[[], T], timeout: float) -> T:
-    """Run `work` on its own thread so the wait is bounded, raising TimeoutError.
-
-    Python has no cancellation, so an abandoned call keeps running; the client's
-    own request timeout is what eventually stops it.
-    """
+    """Run `work` on its own thread so the wait is bounded, raising TimeoutError."""
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cortex-agent")
     try:
         return executor.submit(work).result(timeout=timeout)
@@ -1619,11 +1515,7 @@ def _insert_tool_call(
     latency_ms: int,
     outcome: ToolOutcome,
 ) -> UUID:
-    """The queryable projection of what the transcript already records.
-
-    `seq` is computed inside the INSERT for the same reason the event one is: a
-    resumed run has to continue rather than collide.
-    """
+    """The queryable projection of what the transcript already records."""
     summary = snippet(outcome.summary or observation) or None
     call_id = uuid.uuid4()
     with connection.cursor() as cursor:
@@ -1659,13 +1551,7 @@ def run_agent(
     provider_for_user: Callable[[UUID], Provider] | None = None,
     registry_for_user: Callable[[UUID], tuple[Registry, Sources]] | None = None,
 ) -> None:
-    """Execute one queued agent run. The entry point the Celery task calls.
-
-    The factories are the bring-your-own-key path: with them every run answers
-    on its owner's key and their own connected sources. Without them — evals,
-    tests, management commands — every run uses the configured provider and the
-    demo workspace.
-    """
+    """Execute one queued agent run. The entry point the Celery task calls."""
     if provider is None and provider_for_user is None:
         provider = build_provider()
     if registry is None and registry_for_user is None:
@@ -1686,12 +1572,7 @@ def resume_agent(
     provider_for_user: Callable[[UUID], Provider] | None = None,
     registry_for_user: Callable[[UUID], tuple[Registry, Sources]] | None = None,
 ) -> None:
-    """Continue a paused run whose proposals have all been decided.
-
-    The same factories as `run_agent`, and necessarily so: a resumed run whose
-    registry was rebuilt differently would continue a conversation whose tool
-    list no longer matches the one recorded on `run_started`.
-    """
+    """Continue a paused run whose proposals have all been decided."""
     if provider is None and provider_for_user is None:
         provider = build_provider()
     if registry is None and registry_for_user is None:

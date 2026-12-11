@@ -1,9 +1,4 @@
-"""Root URL configuration.
-
-/healthz is mounted at the project root rather than under /api: it is the
-platform's liveness probe, and a health check that depends on the API's auth
-and CORS stack is checking the wrong thing.
-"""
+"""Root URL configuration."""
 
 from django.urls import path
 

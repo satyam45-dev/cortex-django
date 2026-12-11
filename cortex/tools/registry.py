@@ -1,10 +1,4 @@
-"""The demo-workspace tool registry.
-
-Every source is optional: a registry must be constructable from any subset of
-what `.env` configures, so a site with only Jira still runs. The loop is handed
-a `Registry` and never a writer — that is what makes "the loop never performs a
-side effect" structural rather than a convention.
-"""
+"""The demo-workspace tool registry."""
 
 from __future__ import annotations
 
@@ -29,9 +23,9 @@ def build_demo_registry() -> Registry:
 
 
 def _knowledge_base_tools() -> list[Tool]:
-    """Registered only here: the indexed corpus IS the demo workspace, and
-    offering it to a user answering from their own Jira would let demo content
-    into an answer about their real data."""
+    """Registered only here: the indexed corpus IS the demo workspace, and offering it to a user
+    answering from their own Jira would let demo content into an answer about their real data.
+    """
     from cortex.llm import build_provider
     from cortex.rag.factory import build_sources
     from cortex.rag.search import SearchKnowledgeBaseTool

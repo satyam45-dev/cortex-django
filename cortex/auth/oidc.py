@@ -1,10 +1,4 @@
-"""Google sign-in: the consent URL, the code exchange, and ID-token verification.
-
-Ports `internal/auth/oidc.go`. The verification is hand-rolled on `cryptography`
-primitives rather than a JWT library, and the reason is the one line that says
-`alg != "RS256"` — a library mostly adds the algorithm-confusion surface this
-avoids by accepting exactly one algorithm.
-"""
+"""Google sign-in: the consent URL, the code exchange, and ID-token verification."""
 
 from __future__ import annotations
 
@@ -37,11 +31,7 @@ CLOCK_SKEW = 60.0
 
 
 class IDTokenError(Exception):
-    """An ID token that failed verification, for any reason.
-
-    One error type on purpose: every branch answers the caller with the same
-    401, and telling a forger which check they failed is free help.
-    """
+    """An ID token that failed verification, for any reason."""
 
 
 @dataclass(frozen=True)

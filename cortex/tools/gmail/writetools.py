@@ -1,10 +1,4 @@
-"""The Gmail write surface: one tool, `gmail_send_email`, which sends nothing.
-
-It resolves and validates everything the message needs — sender, recipients,
-threading — and returns the finished request as a proposal. Resolution happens
-HERE, at proposal time, so the address the mail comes from, the exact recipient
-list and the thread it lands in are all fixed in the payload a human reads.
-"""
+"""The Gmail write surface: one tool, `gmail_send_email`, which sends nothing."""
 
 from __future__ import annotations
 
@@ -165,12 +159,7 @@ class GmailSendEmailTool:
 
 
 def validate_send_payload(payload: dict[str, Any], config: WriteConfig) -> None:
-    """Enforce every recipient and header rule, normalising in place.
-
-    Shared by the tool and the writer: the tool validates so the model gets a
-    correctable error, the writer because the payload it receives may have been
-    edited after the tool saw it, and an approval is not a licence to skip rules.
-    """
+    """Enforce every recipient and header rule, normalising in place."""
     to = parse_recipients("to", _as_str_list(payload.get("to")))
     if not to:
         raise InvalidArgumentError(

@@ -1,11 +1,4 @@
-"""The conditional UPDATEs that advance an action's lifecycle.
-
-Every transition here is `filter(id=…, status=<expected>).update(…)` returning a
-row count — never read-then-write. That compare-and-set is the whole idempotency
-story: two concurrent approvals resolve to one because the second matches no
-row, and a retried execution task finds the row already claimed and sends
-nothing.
-"""
+"""The conditional UPDATEs that advance an action's lifecycle."""
 
 from __future__ import annotations
 
@@ -30,15 +23,7 @@ from cortex.models import AgentAction
 def approve(
     action_id: UUID, user_id: UUID, final_payload: Any, cutoff_at: datetime
 ) -> AgentAction | None:
-    """Move a pending action to `approved`, or None when nothing matched.
-
-    Ownership, status and the TTL are ONE predicate. The user filter is belt and
-    braces given the handler's pre-read, but "one person cannot decide another
-    person's write" belongs in the statement that performs the decision: a
-    future caller that forgets the pre-read is then a no-op, not a breach. And
-    checking the age in the same predicate as the status means a row cannot
-    expire in the gap between them.
-    """
+    """Move a pending action to `approved`, or None when nothing matched."""
     now = timezone.now()
     updated = AgentAction.objects.filter(
         id=action_id, user_id=user_id, status=STATUS_PENDING, proposed_at__gt=cutoff_at
@@ -70,12 +55,7 @@ def expire(action_id: UUID) -> AgentAction | None:
 
 
 def begin_executing(action_id: UUID) -> AgentAction | None:
-    """Claim an approved action for execution.
-
-    This one line is where the exactly-once property lives: the claim happens
-    BEFORE the upstream call, so a retried task finds the row already claimed
-    and sends nothing.
-    """
+    """Claim an approved action for execution."""
     updated = AgentAction.objects.filter(id=action_id, status=STATUS_APPROVED).update(
         status=STATUS_EXECUTING
     )

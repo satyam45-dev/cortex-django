@@ -1,10 +1,4 @@
-"""Gmail message shapes and the MIME extraction that finds one plain-text body.
-
-A modern email is a tree — multipart/mixed wrapping multipart/alternative
-wrapping a text/plain and a text/html saying the same thing, plus attachments —
-and the model needs exactly one of those. So: prefer inline text/plain anywhere
-in the tree, fall back to stripped text/html, and never return an attachment.
-"""
+"""Gmail message shapes and the MIME extraction that finds one plain-text body."""
 
 from __future__ import annotations
 
@@ -119,11 +113,7 @@ def format_date(when: datetime | None) -> str:
 
 
 def extract_body(payload: Mapping[str, Any] | None) -> tuple[str, bool]:
-    """Return the best plain-text body and whether it came from HTML.
-
-    The flag is surfaced rather than hidden: stripped HTML is a lossy rendering,
-    so a quote drawn from it is a paraphrase of the original.
-    """
+    """Return the best plain-text body and whether it came from HTML."""
     if payload is None:
         return "", False
     plain = find_part(payload, "text/plain")
@@ -186,11 +176,7 @@ def _decode_base64(data: str) -> bytes:
 
 
 def maybe_decode_quoted_printable(text: str, encoding: str) -> str:
-    """Decode only when the header says so AND a soft line break corroborates it.
-
-    Gmail normally decodes the transfer encoding already while still reporting
-    it, so trusting the header alone would corrupt any body containing `=XX`.
-    """
+    """Decode only when the header says so AND a soft line break corroborates it."""
     if encoding.strip().lower() != "quoted-printable":
         return text
     if not _SOFT_LINE_BREAK.search(text):

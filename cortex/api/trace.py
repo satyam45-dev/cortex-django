@@ -1,8 +1,4 @@
-"""GET /api/runs/{id}/trace — everything one run did.
-
-The observability endpoint behind the live trace panel: the transcript, the tool
-arguments and latencies, the evidence, and each [n] marker's source.
-"""
+"""GET /api/runs/{id}/trace — everything one run did."""
 
 from __future__ import annotations
 

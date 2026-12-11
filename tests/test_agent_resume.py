@@ -130,9 +130,9 @@ def test_a_resumed_run_continues_from_the_iteration_it_paused_on(user: User) -> 
 def test_a_run_that_paused_at_the_cap_gets_its_decisions_before_the_forced_answer(
     user: User,
 ) -> None:
-    """The loop body never runs, so the decisions are still queued — dropping
-    them would produce an answer written as though the writes were still
-    awaiting approval."""
+    """The loop body never runs, so the decisions are still queued — dropping them would produce
+    an answer written as though the writes were still awaiting approval.
+    """
     run, action = pause_a_run(user, max_iterations=1)
     AgentAction.objects.filter(id=action.id).update(status="rejected", reject_reason="not now")
 

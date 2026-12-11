@@ -1,7 +1,4 @@
-"""Classifying a provider failure into something safe to persist.
-
-Ports `llm.SafeErrorMessage` from `internal/llm/openai.go`.
-"""
+"""Classifying a provider failure into something safe to persist."""
 
 from __future__ import annotations
 
@@ -15,14 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 def safe_error_message(exc: BaseException | None) -> str:
-    """Render `exc` as a short, classified reason that is safe to store and show.
-
-    A leak fix, not politeness: the OpenAI SDK's exception string carries the
-    request URL and the verbatim response body — a 401 body holds the masked key,
-    and a proxied base URL can hold credentials — and both would land in
-    `agent_runs.error` and the trace panel. So the original is logged and only
-    `type` and `code` survive, being short enumerated identifiers.
-    """
+    """Render `exc` as a short, classified reason that is safe to store and show."""
     if exc is None:
         return ""
 

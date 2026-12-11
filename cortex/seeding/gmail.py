@@ -1,9 +1,4 @@
-"""The Gmail half of the seeder: the fixtures that carry the dates.
-
-Messages are inserted rather than sent. Sending would stamp every one with the
-moment the seeder ran, and the whole point of these fixtures is that the
-vendor's delay notice sits in June, before the decision it caused.
-"""
+"""The Gmail half of the seeder: the fixtures that carry the dates."""
 
 from __future__ import annotations
 
@@ -104,12 +99,7 @@ def substitute_me(address: str, me: str) -> str:
 
 
 def fixture_label_ids(fixture_label_id: str) -> list[str]:
-    """The labels every seeded fixture carries.
-
-    INBOX unconditionally: a message inserted with only a custom label is in the
-    mailbox but outside what an ordinary search reaches, and the agent has no
-    way to phrase its way out of that.
-    """
+    """The labels every seeded fixture carries."""
     ids = [LABEL_INBOX, LABEL_UNREAD]
     if fixture_label_id.strip():
         ids.append(fixture_label_id)
@@ -117,12 +107,7 @@ def fixture_label_ids(fixture_label_id: str) -> list[str]:
 
 
 def build_rfc5322(fixture: MessageFixture) -> str:
-    """Render a fixture as a raw MIME message.
-
-    A single text/plain part rather than multipart/alternative: the fixtures
-    exist to be read, and the transfer encoding follows the content because
-    declaring 7bit over non-ASCII bytes is how accents arrive mangled.
-    """
+    """Render a fixture as a raw MIME message."""
     if not fixture.sender or not fixture.to:
         raise SeedError(f"gmail fixture {fixture.subject!r} needs both From and To")
 
@@ -207,12 +192,7 @@ class GmailWriter:
         return text(created, "id")
 
     def find_by_subject(self, subject: str) -> Message | None:
-        """An already-seeded message with this exact subject, or None.
-
-        `in:anywhere` because a fixture seeded before the INBOX fix is invisible
-        to a default query; trashed and spammed hits are then filtered back out
-        so "delete the fixtures and re-seed" is a repair path rather than a no-op.
-        """
+        """An already-seeded message with this exact subject, or None."""
         # Gmail has no escape syntax inside a quoted phrase, so a quote in the
         # subject is replaced rather than escaped; the hit is confirmed below.
         quoted = subject.replace('"', " ")
@@ -303,11 +283,7 @@ def seed_gmail(
 
 
 def _verify_reachable(writer: GmailWriter, mailbox: MailboxFixture, *, progress: Progress) -> None:
-    """Check a fixture can be found the way the agent will look for it.
-
-    The invariant no unit test could catch: the fixtures were present, correct
-    and correctly dated, and an ordinary search still could not reach them.
-    """
+    """Check a fixture can be found the way the agent will look for it."""
     if not mailbox.probe:
         return
     matches = writer.count_matching(mailbox.probe)

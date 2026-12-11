@@ -1,10 +1,4 @@
-"""GET /api/connections and the two paste flows.
-
-The fake Atlassian and Notion are `httpx.MockTransport`s handed to the client
-the handler builds, so no test here reaches a real site. What the assertions are
-actually about: the provider's own rejection reaches the user verbatim, and
-nothing is stored when validation fails.
-"""
+"""GET /api/connections and the two paste flows."""
 
 from __future__ import annotations
 
@@ -367,13 +361,7 @@ def test_an_unknown_source_name_is_a_not_found(api_client: Client, user: User) -
 
 
 def test_the_mode_route_cannot_be_deleted(api_client: Client, user: User) -> None:
-    """A named Go/Django divergence, and the only one in this file.
-
-    chi routed DELETE /connections/mode through the {source} handler, which
-    answered 404 "unknown source". Django resolves by path before method, so the
-    concrete `mode` route answers 405 instead. The route is unreachable either
-    way and no client calls it; what matters is that it deletes nothing.
-    """
+    """A named Go/Django divergence, and the only one in this file."""
     assert api_client.delete(f"{PATH}/mode").status_code == 405
 
 

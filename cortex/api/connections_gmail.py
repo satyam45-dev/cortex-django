@@ -1,9 +1,4 @@
-"""Connecting a Gmail mailbox, and the one place `gmail.send` is ever requested.
-
-Incremental authorization, separate from sign-in. `access_type=offline` plus
-`prompt=consent` get the refresh token this connection stores; no nonce, because
-the flow issues no ID token — identity comes from the mailbox profile endpoint.
-"""
+"""Connecting a Gmail mailbox, and the one place `gmail.send` is ever requested."""
 
 from __future__ import annotations
 
@@ -40,11 +35,7 @@ MAX_STATE_PARTS = 3
 
 @api.get("/connections/gmail/connect", url_name="gmail_connect")
 def gmail_connect(request: HttpRequest) -> HttpResponse:
-    """Send the browser to Google's consent screen.
-
-    `gmail.readonly` always; `gmail.send` only with `?writes=1`, so permission to
-    send mail is asked for at the moment the user asks for it, never at connect.
-    """
+    """Send the browser to Google's consent screen."""
     state = oauth.random_state()
     pkce = oauth.new_pkce()
 

@@ -1,11 +1,4 @@
-"""GET /api/runs/{id} — the polling half of the async chat flow.
-
-The serialization assertions are written as `"answer" in body and body["answer"]
-is None`, deliberately. `response.json() == {...}` would pass on an omitted key
-in some comparisons and `== ""` is a different bug with the same look; the
-client distinguishes a run still working from one that finished with nothing to
-say, and both of those mistakes erase that distinction.
-"""
+"""GET /api/runs/{id} — the polling half of the async chat flow."""
 
 from __future__ import annotations
 
@@ -110,10 +103,8 @@ def test_an_unknown_run_is_not_found(user: User, api_client: Client) -> None:
 
 
 def test_another_users_run_is_not_found(user: User, other_user: User, api_client: Client) -> None:
-    """Ownership is enforced in the query, not in Python: the run id comes
-    straight from the caller, and joining through conversations is what stops
-    this being an IDOR the moment a second user exists. The answer is the same
-    as for a nonexistent id, so the endpoint does not confirm which ids exist.
+    """Ownership is enforced in the query; joining through conversations is what prevents an
+    IDOR.
     """
     theirs = make_run(other_user, status="completed", answer="their private answer")
 

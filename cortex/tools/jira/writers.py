@@ -1,8 +1,4 @@
-"""The Jira executors: the four writers that perform approved Jira actions.
-
-A separate module from the tools, so the loop's registry has no import path to
-anything that mutates.
-"""
+"""The Jira executors: the four writers that perform approved Jira actions."""
 
 from __future__ import annotations
 

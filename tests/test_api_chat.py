@@ -1,9 +1,4 @@
-"""POST /api/chat.
-
-The happy path is one assertion; the rejection table is the bulk of it, because
-every row of it was a real defect in the Go build and each has an exact status
-*and* an exact message the frontend renders verbatim.
-"""
+"""POST /api/chat."""
 
 from __future__ import annotations
 
@@ -26,12 +21,7 @@ JSON = "application/json"
 
 @pytest.fixture(autouse=True)
 def _can_start_a_run(stored_key: User, connected_source: User) -> None:
-    """Every test here is about the request, not about the gates in front of it.
-
-    The two conflict gates — a missing LLM key, no connected sources — have their
-    own module; without both in place every test below would be turned away
-    before reaching the behaviour it asserts.
-    """
+    """Every test here is about the request, not about the gates in front of it."""
 
 
 def post(client: Client, body: Any, content_type: str = JSON) -> Any:
@@ -106,9 +96,7 @@ def test_a_long_title_is_cut_by_character_and_marked(
 
 
 def test_a_missing_content_type_is_rejected(user: User, api_client: Client) -> None:
-    """The content-type check is CSRF defence, not validation. Without it this
-    endpoint is a CORS-"simple" request that any page the user visits could POST
-    cross-origin with no preflight, spending real money on LLM calls."""
+    """The content-type check is CSRF defence, not validation."""
     response = post(api_client, {"message": "hi"}, content_type="application/x-www-form-urlencoded")
 
     assert response.status_code == 415
@@ -169,10 +157,9 @@ def test_an_unparseable_conversation_id_is_rejected(user: User, api_client: Clie
 
 
 def test_the_zero_conversation_id_is_rejected(user: User, api_client: Client) -> None:
-    """The Go version used the zero UUID as its "not supplied" sentinel, so an
-    explicit zero UUID in the body parsed to exactly that — indistinguishable
-    from an absent field. Instead of 404ing it silently started a brand new
-    conversation."""
+    """The Go version used the zero UUID as its "not supplied" sentinel, so an explicit zero UUID
+    in the body parsed to exactly that — indistinguishable from an absent field.
+    """
     response = post(
         api_client,
         {"conversation_id": "00000000-0000-0000-0000-000000000000", "message": "hi"},
@@ -193,9 +180,9 @@ def test_an_unknown_conversation_is_not_found(user: User, api_client: Client) ->
 def test_another_users_conversation_is_not_found(
     user: User, other_user: User, api_client: Client
 ) -> None:
-    """Ownership is a predicate in the queryset, not a comparison in Python —
-    and the same 404 for "does not exist" and "is not yours", so the endpoint
-    does not confirm which ids exist."""
+    """Ownership is a predicate in the queryset, not a comparison in Python — and the same 404
+    for "does not exist" and "is not yours", so the endpoint does not confirm which ids exist.
+    """
     theirs = Conversation.objects.create(user=other_user, title="theirs")
 
     response = post(api_client, {"conversation_id": str(theirs.id), "message": "hi"})
@@ -220,14 +207,7 @@ def test_a_rejected_request_writes_nothing(user: User, api_client: Client) -> No
 
 @pytest.mark.django_db(transaction=True)
 def test_the_enqueue_happens_after_the_commit(user: User, api_client: Client) -> None:
-    """The run row must exist before anything is told to execute it.
-
-    Celery cannot enqueue inside our transaction — the broker is a different
-    system — so the call is deferred to commit. Wrapping the request in an outer
-    atomic block is what makes the ordering observable: the handler's own
-    transaction is then nested, nothing commits until the outer block exits, and
-    the enqueue must not have fired before it does.
-    """
+    """The run row must exist before anything is told to execute it."""
     enqueuer = RecordingEnqueuer()
     with use_enqueuer(enqueuer):
         with transaction.atomic():
@@ -240,14 +220,7 @@ def test_the_enqueue_happens_after_the_commit(user: User, api_client: Client) ->
 
 @pytest.mark.django_db(transaction=True)
 def test_a_failed_enqueue_still_leaves_the_rows_committed(user: User, api_client: Client) -> None:
-    """The documented regression from losing the transactional enqueue.
-
-    The Go build enqueued through the same transaction, so a broker failure
-    rolled the message and the run back with it. Under Celery the rows are
-    already committed when the enqueue is attempted, so a broker failure leaves
-    a `pending` run nothing will ever pick up. Pinned here so it is a known
-    state rather than a surprise — the reaper is what recovers it.
-    """
+    """The documented regression from losing the transactional enqueue."""
     with use_enqueuer(ExplodingEnqueuer()):
         response = post(api_client, {"message": "hi"})
 

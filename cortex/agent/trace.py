@@ -1,10 +1,4 @@
-"""The trace: everything a run did, in one JSON document.
-
-Assembled here, not in the API layer, because the payload shapes are defined in
-this package and a second decoder there would drift. The timeline carries each
-payload verbatim for the same reason: re-projecting it lets the trace and the
-replay disagree about what happened.
-"""
+"""The trace: everything a run did, in one JSON document."""
 
 from __future__ import annotations
 
@@ -31,13 +25,7 @@ def assemble_trace(
     evidence: Sequence[Evidence],
     citations: Sequence[Citation],
 ) -> dict[str, Any]:
-    """Build the trace for one run from its rows.
-
-    Pure: no database, no clock. Everything it needs is passed in, which is what
-    lets the assembly be tested against a hand-built event list as well as
-    against a real run. `events` must be ordered by seq, and each citation must
-    carry its joined `evidence`.
-    """
+    """Build the trace for one run from its rows."""
     return {
         "run_id": str(run.id),
         "conversation_id": str(run.conversation_id),
@@ -78,13 +66,7 @@ def assemble_trace(
 
 
 def trace_totals(run: AgentRun, events: Sequence[RunEvent]) -> dict[str, int]:
-    """Derive the run's cost.
-
-    The terminal event beats the counted events, and the `agent_runs` row beats
-    both — those are the billed numbers, and a summarization call outside the
-    transcript adds to them. Counting is a real fallback, not a defensive one:
-    a failed or in-flight run has no terminal event to read.
-    """
+    """Derive the run's cost."""
     iterations = tool_calls = llm_calls = input_tokens = output_tokens = latency_ms = 0
 
     for event in events:

@@ -1,9 +1,4 @@
-"""The hourly expiry sweep and the two liveness backstops.
-
-The sweep is not what makes a stale proposal unexecutable — the approve query
-already refuses one in the same predicate as the status. It is what stops a run
-that nobody answered sitting in `awaiting_approval` forever.
-"""
+"""The hourly expiry sweep and the two liveness backstops."""
 
 from __future__ import annotations
 
@@ -120,9 +115,7 @@ def test_expiry_is_disabled_by_a_non_positive_ttl(
 def test_a_run_stuck_awaiting_approval_with_nothing_outstanding_is_released(
     user: User, recording_enqueuer: RecordingEnqueuer
 ) -> None:
-    """This should never find anything — the per-run lock is what prevents it —
-    and it exists because the failure it recovers from is invisible and
-    permanent: the person who asked simply never gets an answer."""
+    """Should never find anything; it exists because a stuck run is invisible and permanent."""
     run = a_run(user)
     an_action(user, run, age=timedelta(minutes=1), status="rejected", reject_reason="no")
 
@@ -157,9 +150,9 @@ def test_a_finished_run_is_never_resumed(user: User, recording_enqueuer: Recordi
 def test_an_approval_nothing_executed_is_re_enqueued(
     user: User, recording_enqueuer: RecordingEnqueuer
 ) -> None:
-    """A process death between COMMIT and the broker call leaves an action
-    approved that nothing will execute; re-enqueueing is safe because the
-    compare-and-set means a duplicate claims nothing."""
+    """Re-enqueueing an approved action is safe: the compare-and-set makes a duplicate claim
+    nothing.
+    """
     run = a_run(user)
     action = an_action(user, run, age=timedelta(minutes=10), status="approved")
     AgentAction.objects.filter(id=action.id).update(

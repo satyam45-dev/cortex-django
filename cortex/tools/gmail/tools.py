@@ -1,8 +1,4 @@
-"""The two read-only Gmail tools.
-
-Read-only is the boundary the other integrations draw too: the agent searches
-and reads, never sends, replies, labels, or deletes.
-"""
+"""The two read-only Gmail tools."""
 
 from __future__ import annotations
 

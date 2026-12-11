@@ -1,9 +1,4 @@
-"""The one path to `user_connections`.
-
-Credentials go in as plaintext and come back out again; what nothing here may
-ever see is the plaintext sitting in the row, so the ciphertext assertions are
-the point rather than decoration.
-"""
+"""The one path to `user_connections`."""
 
 from __future__ import annotations
 

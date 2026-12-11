@@ -1,9 +1,4 @@
-"""Building the configured indexer and its sources.
-
-One seam, so nothing else decides what "the sources" are. Every source is
-optional: an indexer must be constructable from any subset of what `.env`
-configures, exactly as the tool registry is.
-"""
+"""Building the configured indexer and its sources."""
 
 from __future__ import annotations
 
@@ -37,12 +32,8 @@ def build_indexer() -> Indexer | None:
 
 
 def demo_source_names() -> list[str]:
-    """The sources this deployment indexes, which is also the demo workspace's
-    source list — the index is a crawl of exactly that workspace.
-
-    Read from the configured flags rather than by constructing every client: the
-    API asks this on ordinary requests, and building a Gmail client reads a token
-    off disk.
+    """The sources this deployment indexes, which is also the demo workspace's source list — the
+    index is a crawl of exactly that workspace.
     """
     configured = {
         "jira": bool(settings.DEMO_JIRA),

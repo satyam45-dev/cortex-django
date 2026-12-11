@@ -1,11 +1,4 @@
-"""The approval-gate events written from outside the loop.
-
-A decision is made by an HTTP handler and a write is performed by a task, but
-both belong in the RUN's timeline — the trace panel shows one story, and a pause
-with no visible decision is a hole in it. So the payload shapes stay owned by the
-agent package, which is also the package that replays them, and these three
-functions are the way in.
-"""
+"""The approval-gate events written from outside the loop."""
 
 from __future__ import annotations
 
@@ -34,12 +27,7 @@ def record_action_decided(
     decided_at: datetime,
     edited: bool,
 ) -> None:
-    """Append the event for a human's approve or reject.
-
-    `edited` is computed by the caller, which has both payloads in hand, and
-    stored rather than derived later so the audit answer to "did a person change
-    this?" survives even if the payloads are ever compacted.
-    """
+    """Append the event for a human's approve or reject."""
     append_event(
         run_id,
         ACTION_DECIDED,

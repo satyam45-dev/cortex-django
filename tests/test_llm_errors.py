@@ -1,12 +1,4 @@
-"""`safe_error_message` — the thing that keeps credentials out of the database.
-
-The assertion that matters in every case below is negative: neither the request
-URL nor the upstream response body may appear in the output. The SDK's own
-exception string formats both, a 401 body carries the partially-masked API key,
-and a proxy-style base URL can carry credentials in its query string — and the
-destination of this string is `agent_runs.error` and the transcript the trace
-panel renders on a screen.
-"""
+"""`safe_error_message` — the thing that keeps credentials out of the database."""
 
 from __future__ import annotations
 

@@ -1,9 +1,4 @@
-"""Sending mail, and reading the threading facts a reply needs.
-
-Ports `internal/tools/gmail/send.go`. `GmailClient` is read-only by design, so
-these drive its transport directly rather than giving it a mutating method a
-model could reach: nothing here is callable from a tool, only from a writer.
-"""
+"""Sending mail, and reading the threading facts a reply needs."""
 
 from __future__ import annotations
 
@@ -60,13 +55,7 @@ class ReplyContext:
 
 
 def lookup_reply_context(client: GmailClient, message_id: str) -> ReplyContext:
-    """Read the threading facts off a message.
-
-    Called at PROPOSAL time, not at send time: the resolved thread and Message-ID
-    become part of the payload a human approves, so what executes is fully
-    determined. Resolving it later would let the approved payload and the sent
-    message differ.
-    """
+    """Read the threading facts off a message."""
     identifier = normalize_message_id(message_id)
     raw = client.transport.get(
         f"/gmail/v1/users/me/messages/{quote(identifier, safe='')}",
@@ -98,11 +87,7 @@ def lookup_reply_context(client: GmailClient, message_id: str) -> ReplyContext:
 
 
 def send_message(client: GmailClient, msg: OutgoingMessage) -> tuple[str, str]:
-    """Deliver a message, returning its new message and thread ids.
-
-    No validation beyond what the wire format requires: by here the message has
-    been validated at proposal time, shown to a human in full, and approved.
-    """
+    """Deliver a message, returning its new message and thread ids."""
     raw = build_outgoing(msg, datetime.now(UTC))
     body: dict[str, Any] = {"raw": base64.urlsafe_b64encode(raw.encode()).decode()}
     if msg.thread_id:
@@ -119,11 +104,7 @@ def send_message(client: GmailClient, msg: OutgoingMessage) -> tuple[str, str]:
 
 
 def build_outgoing(msg: OutgoingMessage, now: datetime) -> str:
-    """Render an `OutgoingMessage` as a raw RFC 5322 message.
-
-    Built by hand rather than through `email.message.EmailMessage` so the header
-    order and the encoding choices match the Go build byte for byte.
-    """
+    """Render an `OutgoingMessage` as a raw RFC 5322 message."""
     to = join_addresses(msg.to)
     if not to:
         raise InvalidArgumentError("gmail: a message needs at least one recipient")
@@ -161,11 +142,7 @@ def build_outgoing(msg: OutgoingMessage, now: datetime) -> str:
 
 
 def parse_recipients(field: str, addresses: Sequence[str]) -> tuple[str, ...]:
-    """Validate and normalise a recipient list.
-
-    Called at proposal time, so a malformed address is a correctable observation
-    rather than a failure discovered after a human already approved the message.
-    """
+    """Validate and normalise a recipient list."""
     out: list[str] = []
     for address in addresses:
         trimmed = address.strip()

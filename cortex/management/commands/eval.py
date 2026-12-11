@@ -1,10 +1,4 @@
-"""`manage.py eval` — run the evaluation suite against the real agent.
-
-Each case in `evals/cases/*.yaml` becomes one agent run — the same orchestrator,
-tool registry and credentials the server uses — and is then graded. Per-case
-detail goes to `evals/results/*.jsonl`; the summary is printed and persisted to
-`eval_runs` so quality is comparable across commits.
-"""
+"""`manage.py eval` — run the evaluation suite against the real agent."""
 
 from __future__ import annotations
 

@@ -1,9 +1,4 @@
-"""The Jira half of the seeder: projects, issues, and the history replayed onto them.
-
-Jira will not backdate `created` and will not accept injected changelog rows, so
-a fixture that merely states "the due date moved" produces an empty changelog.
-The history is therefore performed — one real mutation per recorded change.
-"""
+"""The Jira half of the seeder: projects, issues, and the history replayed onto them."""
 
 from __future__ import annotations
 
@@ -136,11 +131,7 @@ def load_issues(raw: Any) -> tuple[IssueFixture, ...]:
 
 
 def owner_labels(fixture: IssueFixture) -> list[str]:
-    """The fixture's labels plus the intended owner.
-
-    The free site has exactly one real account, so `assignee` cannot carry the
-    owner; a label makes it filterable and the description names them in prose.
-    """
+    """The fixture's labels plus the intended owner."""
     labels = list(fixture.labels)
     if fixture.owner:
         labels.append(f"owner-{fixture.owner}")
@@ -161,12 +152,7 @@ def sanitize_labels(labels: Iterable[str]) -> list[str]:
 
 
 class JiraWriter:
-    """The write half of the Jira API, and the guard that confines it.
-
-    `JiraClient` is read-only by design — nothing a model can invoke mutates
-    Jira — so the seeder drives its transport, which keeps the throttle, the
-    `Retry-After` backoff and the error parsing the bulk run depends on.
-    """
+    """The write half of the Jira API, and the guard that confines it."""
 
     def __init__(self, client: JiraClient, allowed_projects: Iterable[str]) -> None:
         self._http: Client = client.transport
@@ -175,11 +161,7 @@ class JiraWriter:
             raise SeedError("the seeder was given no project keys to write to")
 
     def guard(self, project_key: str) -> str:
-        """Refuse any write outside the fixture set.
-
-        The demo site carries projects that are not ours, and a stray key here
-        would be an irreversible write to somebody else's board.
-        """
+        """Refuse any write outside the fixture set."""
         key = project_key.strip().upper()
         if key not in self._allowed:
             raise SeedError(
@@ -247,12 +229,7 @@ class JiraWriter:
         return text(created, "key") or key
 
     def list_issue_summaries(self, project_key: str) -> dict[str, str]:
-        """Map every existing summary in a project to its issue key.
-
-        One paged search rather than a lookup per issue: JQL `summary ~ "..."`
-        is a fuzzy text match, so per-issue checks would be both wrong and ~100
-        extra requests.
-        """
+        """Map every existing summary in a project to its issue key."""
         key = self.guard(project_key)
         by_summary: dict[str, str] = {}
         page_token = ""
@@ -285,11 +262,7 @@ class JiraWriter:
         return by_summary
 
     def create_issue(self, fixture: IssueFixture) -> str:
-        """Create one issue and return its key.
-
-        Optional fields are shed in stages if Jira rejects them, because which
-        fields a project exposes depends on its template and screen config.
-        """
+        """Create one issue and return its key."""
         key = self.guard(fixture.project)
 
         def build(stage: int) -> dict[str, Any]:
@@ -354,11 +327,7 @@ class JiraWriter:
         self._http.put(path, {"fields": {"duedate": due_date}}, decode=False)
 
     def transition_to_status(self, issue_key: str, status_name: str) -> None:
-        """Move an issue to the named status.
-
-        Transition ids are per-project and depend on the current status, so the
-        available ones are re-read before each move.
-        """
+        """Move an issue to the named status."""
         key = self._guard_issue(issue_key)
         path = f"/rest/api/3/issue/{quote(key, safe='')}/transitions"
         available = mappings(as_mapping(self._http.get(path)).get("transitions"))

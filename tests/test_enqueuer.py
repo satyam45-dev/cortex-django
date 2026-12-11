@@ -1,11 +1,4 @@
-"""The queue boundary.
-
-The invariant worth a test of its own is structural: **the API layer must never
-import Celery**, exactly as the Go API never imports River. It is the reason
-every handler test in this suite runs with no broker, no worker and no queue
-configuration — and it is the kind of property a single convenient import
-quietly destroys.
-"""
+"""The queue boundary."""
 
 from __future__ import annotations
 
@@ -42,9 +35,7 @@ def imported_modules(path: Path) -> set[str]:
 
 @pytest.mark.parametrize("module", sorted(API_PACKAGE.glob("*.py")), ids=lambda p: p.name)
 def test_no_module_in_the_api_layer_imports_celery(module: Path) -> None:
-    """Checked by reading the source rather than by importing it: an import that
-    only happens inside a function would still be a dependency, and `celery` is
-    installed in this environment so a runtime check would pass regardless."""
+    """Read the source, not the import: a lazy import is still a dependency."""
     offenders = {name for name in imported_modules(module) if name.split(".")[0] == "celery"}
 
     assert not offenders, f"{module.name} imports {sorted(offenders)}"
@@ -70,9 +61,7 @@ def test_an_override_replaces_the_enqueuer_and_is_restored() -> None:
 
 
 def test_each_kind_of_work_goes_to_its_own_queue() -> None:
-    """The split is the design rather than packaging: a full crawl runs for
-    minutes and hundreds of API calls, and sharing a queue would let one reindex
-    stall the runs a person is watching."""
+    """Separate queues so a minutes-long crawl can't stall the runs a person is watching."""
     sent: list[tuple[str, dict[str, Any]]] = []
 
     class FakeApp:
@@ -97,9 +86,9 @@ def test_each_kind_of_work_goes_to_its_own_queue() -> None:
 
 @pytest.mark.django_db
 def test_the_index_job_marker_reports_the_newest_finish() -> None:
-    """River exposed its own job table for this; Celery has no equivalent, so
-    the marker is a row the indexing task writes itself. "Never" is the honest
-    answer until one has finished."""
+    """River exposed its own job table for this; Celery has no equivalent, so the marker is a row
+    the indexing task writes itself. "Never" is the honest answer until one has finished.
+    """
     from cortex.models import IndexJob
     from cortex.tasks.index import record_finished
 
@@ -114,9 +103,9 @@ def test_the_index_job_marker_reports_the_newest_finish() -> None:
 
 
 def test_the_tasks_registered_with_celery_match_the_names_the_enqueuer_sends() -> None:
-    """The two sides are joined only by string equality: a typo on either one
-    produces a message no worker accepts, and nothing fails until a run silently
-    never starts."""
+    """The two sides are joined only by string equality: a typo on either one produces a message
+    no worker accepts, and nothing fails until a run silently never starts.
+    """
     from config.celery import app
 
     app.loader.import_default_modules()
@@ -126,9 +115,9 @@ def test_the_tasks_registered_with_celery_match_the_names_the_enqueuer_sends() -
 
 
 def test_the_reaper_is_scheduled_in_the_worker_process() -> None:
-    """Scheduled inside the worker (`celery -A config worker -B`) rather than as
-    a second service: the host charges per service and a once-a-minute sweep
-    does not justify one."""
+    """Scheduled inside the worker (`celery -A config worker -B`) rather than as a second
+    service: the host charges per service and a once-a-minute sweep does not justify one.
+    """
     from django.conf import settings
 
     schedule = settings.CELERY_BEAT_SCHEDULE

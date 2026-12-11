@@ -1,9 +1,4 @@
-"""The Connections page's endpoints.
-
-Every paste flow makes one live call before anything is stored, and a rejection
-carries the provider's OWN words — the only wording that says what to fix, and
-safe to return but never to log, since a 401 body can carry the credential.
-"""
+"""The Connections page's endpoints."""
 
 from __future__ import annotations
 
@@ -92,11 +87,8 @@ def get_connections(request: HttpRequest) -> ConnectionsInfo:
     url_name="put_connections_mode",
 )
 def put_connections_mode(request: HttpRequest) -> ConnectionsInfo:
-    """Flip the "Use demo workspace" toggle, answering with the whole overview so
-    the page can re-render without a second request.
-
-    Registered before `/connections/{source}`: Django resolves in registration
-    order, so the parameterised route would otherwise read "mode" as a source.
+    """Flip the "Use demo workspace" toggle, answering with the whole overview so the page can
+    re-render without a second request.
     """
     user = current_user(request)
     payload = decode_json(request)
@@ -112,13 +104,7 @@ def put_connections_mode(request: HttpRequest) -> ConnectionsInfo:
     url_name="put_connection",
 )
 def put_connection(request: HttpRequest, source: str) -> ConnectionSourceStatus:
-    """The two paste flows, on one parameterised route.
-
-    One route rather than `/connections/jira` and `/connections/notion`, because
-    Django resolves by path before method: a concrete path registered beside
-    `DELETE /connections/{source}` wins the match and answers 405 to the delete.
-    Gmail is not here — it is connected through a consent screen, not a paste.
-    """
+    """The two paste flows, on one parameterised route."""
     payload = decode_json(request)
     if source == SOURCE_JIRA:
         return _connect_jira(request, payload)
@@ -245,10 +231,5 @@ def connections_overview(
 
 
 def _connected(identity: dict[str, str]) -> ConnectionSourceStatus:
-    """The paste flows' 200.
-
-    It reproduces the Go shape deliberately, `writes_enabled: false` and no
-    `updated_at` included, even though the stored row may have writes enabled —
-    the contract is fixed, and the page refetches the overview straight after.
-    """
+    """The paste flows' 200."""
     return ConnectionSourceStatus(status="connected", identity=identity, writes_enabled=False)

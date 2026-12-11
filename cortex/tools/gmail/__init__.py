@@ -1,9 +1,4 @@
-"""Gmail: a scoped REST client, its OAuth token source, and the two read tools.
-
-Gmail is the source of record for anything that arrived from outside the
-company — a slipped delivery date, an escalation, a contract change — and for
-the date it arrived on, which is usually the fact a timeline turns on.
-"""
+"""Gmail: a scoped REST client, its OAuth token source, and the two read tools."""
 
 from cortex.tools.gmail.client import (
     API_BASE_URL,

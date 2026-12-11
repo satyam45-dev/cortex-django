@@ -1,13 +1,4 @@
-"""GET /api/runs/{id}/events — the live SSE stream.
-
-Driven through the real ASGI application rather than Django's test client, which
-buffers a `StreamingHttpResponse` and would pass while the real thing does not
-stream. `httpx.ASGITransport` buffers too — it awaits the app to completion
-before returning — so the driver below feeds the app its own `send` callable and
-hands each chunk back as the app emits it. That is what lets a test assert an
-event arrived *before* the run reached its terminal event, and it exercises the
-async generator, the middleware stack and the async ORM exactly as uvicorn does.
-"""
+"""GET /api/runs/{id}/events — the live SSE stream."""
 
 from __future__ import annotations
 
@@ -30,9 +21,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 @pytest.fixture(autouse=True)
 def _release_executor_connections() -> Iterator[None]:
-    """Async ORM work runs on asgiref's shared executor thread, which keeps its
-    own connection. Left open it holds the test database against teardown, so it
-    is closed on that thread — connections are thread-local."""
+    """Async ORM work runs on asgiref's shared executor thread, which keeps its own connection."""
     yield
     SyncToAsync.single_thread_executor.submit(connections.close_all).result()
 
@@ -220,9 +209,7 @@ async def test_the_stream_declares_itself_unbufferable() -> None:
 async def test_events_arrive_before_the_run_reaches_its_terminal_event(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The property the whole ASGI stack was chosen for. Written as an ordering
-    assertion rather than a timing one: the first chunk is read, and only then is
-    the terminal event written, so a buffered implementation deadlocks here."""
+    """The property the whole ASGI stack was chosen for."""
     monkeypatch.setattr(events_module, "SSE_POLL_INTERVAL", 0.02)
     run = await a_run(status="running")
     await write(run, 1, "run_started", {"query": "q"})

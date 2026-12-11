@@ -1,9 +1,4 @@
-"""The OAuth 2.0 / OIDC primitives Cortex hand-rolls, and how they are wired.
-
-Ports `internal/auth/`. The Google endpoints live as module constants in
-`cortex.auth.oidc` rather than as configuration: tests point a fake Google at
-them by monkeypatching, and a deployment has no reason to ever change them.
-"""
+"""The OAuth 2.0 / OIDC primitives Cortex hand-rolls, and how they are wired."""
 
 from __future__ import annotations
 

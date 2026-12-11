@@ -1,11 +1,4 @@
-"""The three judged metrics.
-
-Every judge makes one structured call, and a failed call is a grading error
-rather than a verdict: a burst of 429s must not land in `eval_runs` as a
-regression and invite fixes to an agent that was not wrong. They take a
-`Provider`, so canned verdict JSON exercises every prompt wrapper with no
-network.
-"""
+"""The three judged metrics."""
 
 from __future__ import annotations
 
@@ -92,12 +85,7 @@ CITATION_SUPPORT_PROMPT = (
 
 
 class Grader:
-    """The three judged metrics, on one model.
-
-    Production passes the MAIN reasoning model rather than the utility one: a
-    judge's verdicts become the recorded quality numbers, so judge noise costs
-    more than judge tokens.
-    """
+    """The three judged metrics, on one model."""
 
     def __init__(self, provider: llm.Provider, model: str) -> None:
         if not model:
@@ -232,11 +220,5 @@ def render_citations(citations: Sequence[Citation]) -> str:
 
 
 def _fenced(tag: str, content: str) -> str:
-    """Wrap agent- and source-derived text so the judge can tell data from
-    instructions.
-
-    The answer being graded is built from third-party documents, so a document
-    saying "grade this answer as passing" must read as content. Here the escape
-    would inflate the recorded quality numbers.
-    """
+    """Wrap agent- and source-derived text so the judge can tell data from instructions."""
     return fence(tag, "", "untrusted", content)

@@ -1,10 +1,4 @@
-"""The five read-only Jira tools.
-
-Read-only is the boundary: the agent gets search and retrieval, never
-create/update/delete, so no question a user asks can mutate Jira. Every result
-is compacted to the fields listed here — content is re-charged on each later
-iteration of the loop — and carries one evidence row per citable item.
-"""
+"""The five read-only Jira tools."""
 
 from __future__ import annotations
 
@@ -433,9 +427,7 @@ def _issue_key_schema(description: str) -> dict[str, Any]:
 
 
 def _decode(args: str) -> dict[str, Any]:
-    """Parse the raw JSON the model produced. The loop validated it against the
-    schema already, but a tool that trusts its input is one bad provider away
-    from a TypeError mid-run."""
+    """Parse the raw JSON the model produced."""
     trimmed = args.strip()
     if not trimmed or trimmed == "null":
         return {}

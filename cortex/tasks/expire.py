@@ -1,10 +1,4 @@
-"""The hourly expiry sweep, and the two liveness backstops beside it.
-
-The sweep is not what makes a stale proposal unexecutable — the approve query
-checks the age in its own predicate. It is for the other half: a run nobody
-answered would sit in `awaiting_approval` forever, so the sweep expires the row
-AND resumes the run, telling the agent the proposal was never decided.
-"""
+"""The hourly expiry sweep, and the two liveness backstops beside it."""
 
 from __future__ import annotations
 
@@ -99,14 +93,7 @@ def _expire_batch(cutoff_at: datetime) -> tuple[int, set[UUID]]:
 
 
 def _resume_stalled_runs(skip: set[UUID]) -> int:
-    """Release runs that are paused for a decision already made.
-
-    This should never find anything — the per-run lock each settling transaction
-    takes is what prevents it — and it exists because the failure it recovers
-    from is invisible and permanent: such a run has no pending action, so the
-    expiry sweep cannot see it either, and the person who asked simply never
-    gets an answer.
-    """
+    """Release runs that are paused for a decision already made."""
     with transaction.atomic():
         stalled = list(
             AgentRun.objects.filter(status=RUN_STATUS_AWAITING_APPROVAL)
@@ -139,13 +126,7 @@ def _resume_stalled_runs(skip: set[UUID]) -> int:
 
 
 def _reenqueue_orphaned_approvals() -> int:
-    """Re-queue approvals nothing will ever execute.
-
-    The execution enqueue is `on_commit`, not transactional, so a death between
-    COMMIT and the broker call strands an `approved` action. Re-enqueueing is
-    safe because of the compare-and-set in the write task: if the original ran,
-    the row is no longer `approved` and the duplicate claims nothing.
-    """
+    """Re-queue approvals nothing will ever execute."""
     stale = timezone.now() - settings.APPROVED_REENQUEUE_AFTER
     orphaned = list(
         AgentAction.objects.filter(status=STATUS_APPROVED, decided_at__lt=stale)

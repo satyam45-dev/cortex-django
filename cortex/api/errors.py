@@ -1,10 +1,4 @@
-"""The error contract.
-
-Every non-2xx body is `{"error": "..."}` and nothing else. The frontend reads
-`body.error` on every failure and routes on two of the strings
-(`llm_key_required`, `no_sources_connected`), so a different shape is not a worse
-message — it is a client that navigates nowhere.
-"""
+"""The error contract."""
 
 from __future__ import annotations
 
@@ -12,12 +6,7 @@ from typing import Any
 
 
 class ApiError(Exception):
-    """An error with an HTTP status and a message safe to show a user.
-
-    `extra` carries the few fields that ride alongside `error` — today only
-    `retry_after_seconds` on the Sources cooldown 429 — and `headers` the few
-    that ride on the response itself, today only its `Retry-After`.
-    """
+    """An error with an HTTP status and a message safe to show a user."""
 
     def __init__(
         self,

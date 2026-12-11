@@ -1,10 +1,4 @@
-"""POST /api/admin/index.
-
-The content-type check is the interesting one: it is CSRF defence rather than
-validation, it has to run on a bodyless POST — which is the shape `make index`
-and every CSRF payload send — and the CORS grant deliberately does not cover
-this path at all, so no browser can reach it from the allowed origin either.
-"""
+"""POST /api/admin/index."""
 
 from __future__ import annotations
 
@@ -40,9 +34,9 @@ def admin_client(db: None) -> Client:
 
 
 def post(client: Client, body: object = None, content_type: str = JSON, **extra: str) -> Any:
-    """A None body is a genuinely bodyless POST — the shape `make index` and
-    every CSRF payload send. Django's client drops CONTENT_TYPE when there is no
-    body, so it is set on the environ directly."""
+    """A None body is a genuinely bodyless POST — the shape `make index` and every CSRF payload
+    send.
+    """
     if body is None:
         return client.post(
             PATH, data="", content_type=content_type, CONTENT_TYPE=content_type, **extra

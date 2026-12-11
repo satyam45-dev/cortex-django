@@ -1,10 +1,4 @@
-"""A thin Gmail REST client, and the scope pin that keeps it off the rest of the
-mailbox.
-
-Thin for the same reason the other integrations are: a Gmail message is a MIME
-tree with far more structure than the model needs, and every byte handed to it
-is paid for again on each later iteration of the agent loop.
-"""
+"""A thin Gmail REST client, and the scope pin that keeps it off the rest of the mailbox."""
 
 from __future__ import annotations
 
@@ -90,11 +84,7 @@ def parse_api_error(status: int, raw: bytes) -> Exception:
 
 
 def parens_balanced(query: str) -> bool:
-    """Whether parentheses outside quoted runs are matched.
-
-    Quoted runs are skipped because a parenthesis inside them is literal text —
-    `subject:"Q2 plan (draft)"` is an ordinary search and must not be rejected.
-    """
+    """Whether parentheses outside quoted runs are matched."""
     depth = 0
     in_quote = False
     for character in query:
@@ -125,12 +115,7 @@ def web_url(message_id: str) -> str:
 
 
 class GmailClient:
-    """Talks to one Gmail mailbox, pinned to one query scope.
-
-    Cortex reads a real mailbox and any signed-in account can drive the agent,
-    so the pin to a label is a structural property of the client rather than a
-    configuration suggestion: construction refuses without it.
-    """
+    """Talks to one Gmail mailbox, pinned to one query scope."""
 
     def __init__(
         self,
@@ -169,11 +154,7 @@ class GmailClient:
 
     @property
     def transport(self) -> Client:
-        """The shared transport, for the operator-run seeder.
-
-        This client is read-only by design, so a writer drives the transport
-        directly rather than gaining a mutating method a model could reach.
-        """
+        """The shared transport, for the operator-run seeder."""
         return self._http
 
     @property
@@ -183,14 +164,7 @@ class GmailClient:
         return self._query_scope
 
     def scoped_query(self, query: str) -> str:
-        """AND the configured scope into a user query.
-
-        The user's query is parenthesized so its own top-level OR cannot escape
-        the scope. Wrapping alone is not enough: `) OR from:bank.example (`
-        would render as `label:x () OR from:bank.example ()` and read the whole
-        mailbox — and the query text is model-produced, from a model that reads
-        attacker-influenced tool output. So an unbalanced query is refused.
-        """
+        """AND the configured scope into a user query."""
         trimmed = query.strip()
         if not self._query_scope:
             return trimmed
@@ -204,11 +178,7 @@ class GmailClient:
         return f"{self._query_scope} ({trimmed})"
 
     def user_email(self) -> str:
-        """The address of the authenticated mailbox.
-
-        It doubles as the connect flow's live credential check: an exchanged
-        token that cannot read its own profile is never stored.
-        """
+        """The address of the authenticated mailbox."""
         profile = self._http.get(PROFILE_PATH)
         address = profile.get("emailAddress") if isinstance(profile, Mapping) else None
         if not isinstance(address, str) or not address:
@@ -225,12 +195,7 @@ class GmailClient:
         return Message.from_json(raw)
 
     def search_messages(self, query: str, limit: int) -> tuple[list[Message], int]:
-        """List matching ids, then fetch each one's metadata.
-
-        Two round trips per result is Gmail's shape, not a choice: the list
-        endpoint returns bare ids, and an id alone tells the model nothing about
-        which result is worth opening.
-        """
+        """List matching ids, then fetch each one's metadata."""
         scoped = self.scoped_query(query)
         listing = self._http.get(MESSAGES_PATH, {"q": scoped, "maxResults": limit})
 
@@ -256,11 +221,7 @@ class GmailClient:
         return self.scoped_query("")
 
     def list_message_ids(self, limit: int = 0) -> list[str]:
-        """Page through message ids within the configured scope, for indexing.
-
-        An indexer that ignored the scope would quietly copy the operator's
-        personal mail into the vector store, where a citation could surface it.
-        """
+        """Page through message ids within the configured scope, for indexing."""
         ceiling = limit if limit > 0 else INDEX_MAX_MESSAGES
         scoped = self.index_query()
         ids: list[str] = []

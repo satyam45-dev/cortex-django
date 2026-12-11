@@ -1,10 +1,4 @@
-"""Granting and revoking write capability, and the registry gating it decides.
-
-The structural property under test: a run whose owner has not explicitly enabled
-writes for a source has no write tool in its registry at all — not a disabled
-one, not one that refuses. Absent. The model cannot name a tool that is not in
-its tool list.
-"""
+"""Granting and revoking write capability, and the registry gating it decides."""
 
 from __future__ import annotations
 
@@ -259,9 +253,9 @@ def test_gmail_with_the_send_scope_succeeds(
 def test_notion_succeeds_with_no_upstream_capability_call(
     api_client: Client, service: ConnectionService, user: User
 ) -> None:
-    """Notion exposes no endpoint reporting an integration's capabilities, and
-    attempting a real write to find out would be the exact unattended side
-    effect the gate exists to prevent."""
+    """Notion exposes no endpoint reporting an integration's capabilities, and attempting a real
+    write to find out would be the exact unattended side effect the gate exists to prevent.
+    """
     service.save(user.id, "notion", NotionCredentials(token="ntn_x"), {"bot_name": "Cortex"})
 
     response = toggle(api_client, "notion", True)

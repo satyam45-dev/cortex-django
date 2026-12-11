@@ -1,12 +1,4 @@
-"""Page authoring: appending markdown to a page, and creating a child page.
-
-Ports `internal/tools/notion/write.go`. `NotionClient` reads only, so these
-drive its transport directly — nothing a model can invoke reaches this module.
-
-Notably absent: anything that replaces or removes existing content. Appending
-can be judged by a human reading the addition; replacing a page means destroying
-text somebody else wrote, which no approval dialog makes safe enough to offer.
-"""
+"""Page authoring: appending markdown to a page, and creating a child page."""
 
 from __future__ import annotations
 
@@ -39,11 +31,7 @@ def page_title(client: NotionClient, page_id: str) -> str:
 
 
 def append_to_page(client: NotionClient, page_id: str, markdown: str) -> int:
-    """Append markdown to the end of a page, reporting how many blocks landed.
-
-    Takes markdown rather than blocks because an approved payload is markdown a
-    human read: a caller cannot pass blocks that nobody saw.
-    """
+    """Append markdown to the end of a page, reporting how many blocks landed."""
     identifier = normalize_id(page_id)
     blocks = markdown_to_blocks(markdown)
     if not blocks:
@@ -91,13 +79,7 @@ def _append_blocks(client: NotionClient, block_id: str, blocks: Sequence[BlockPa
 
 
 def write_capability_error(exc: NotionAPIError) -> Exception:
-    """Rewrite Notion's permission refusal into an instruction.
-
-    Notion has no endpoint reporting what an integration may do, so a missing
-    "Insert content" capability can only surface on the first real attempt — and
-    what Notion says then is "restricted_resource", which tells nobody what to
-    change.
-    """
+    """Rewrite Notion's permission refusal into an instruction."""
     if exc.status_code != 403 and exc.code != "restricted_resource":
         return exc
     return NotionAPIError(exc.status_code, exc.code, CAPABILITY_MESSAGE)

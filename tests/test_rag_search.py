@@ -1,10 +1,4 @@
-"""`search_knowledge_base`, against the real pgvector index.
-
-The rows are written and read through Postgres rather than mocked: the `<=>`
-ordering, the opclass the index was built with, and the text-to-vector cast are
-the parts most likely to be wrong, and a fake would agree with whatever the code
-did.
-"""
+"""`search_knowledge_base`, against the real pgvector index."""
 
 from __future__ import annotations
 
@@ -227,9 +221,9 @@ def test_an_empty_index_says_so() -> None:
 
 
 def test_a_query_that_matches_nothing_is_a_cue_to_rephrase() -> None:
-    """A title-only page is indexed with no chunks, so the scope has documents
-    and the search still returns none — which is a no-match, not an empty
-    index."""
+    """A title-only page is indexed with no chunks, so the scope has documents and the search
+    still returns none — which is a no-match, not an empty index.
+    """
     a_document(source="notion", external_id="page-1")
 
     result = a_tool().execute('{"query": "refunds", "source": "notion"}')

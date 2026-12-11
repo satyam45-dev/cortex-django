@@ -1,10 +1,4 @@
-"""The write half of the tool contract: what performs an approved write.
-
-A write `Tool.execute` performs nothing — it validates and returns a `Proposal`.
-Only a `Writer`, held by the execution task and never by the loop, touches an
-upstream system, and it lives in its own module so that "the loop cannot cause
-a side effect" is structural rather than a convention.
-"""
+"""The write half of the tool contract: what performs an approved write."""
 
 from __future__ import annotations
 
@@ -39,22 +33,12 @@ class Writer(Protocol):
 
 
 def quoted(value: str) -> str:
-    """Render a value in double quotes for approval copy.
-
-    Python's !r would emit single quotes; the Go backend's %q emits double ones,
-    and these summaries cross the wire in a contract both must match.
-    """
+    """Render a value in double quotes for approval copy."""
     return json.dumps(value)
 
 
 def proposed_observation(summary: str) -> str:
-    """The observation a write tool hands back to the model.
-
-    It leaves no room to believe the write happened and no reason to try again:
-    a model that reads "sent" tells the user the mail is away, and one that reads
-    an ambiguous acknowledgement re-issues the call — which is how one requested
-    email becomes three pending approvals.
-    """
+    """The observation a write tool hands back to the model."""
     return (
         f"PROPOSED, NOT YET DONE: {summary}\n"
         "Nothing has been sent, created, or changed. The request has been recorded and is now "

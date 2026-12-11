@@ -1,9 +1,4 @@
-"""Proposing a write, refusing one, and pausing on it.
-
-The loop's side of the approval gate: a write tool's result becomes a proposal
-row, an `action_proposed` event and a `run_paused` — and the task returns without
-raising, which is what releases the worker.
-"""
+"""Proposing a write, refusing one, and pausing on it."""
 
 from __future__ import annotations
 

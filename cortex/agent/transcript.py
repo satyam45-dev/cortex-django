@@ -1,10 +1,4 @@
-"""Rebuilding a run's conversation, and its loop counters, from `run_events`.
-
-Production code, not a test helper: resuming a run is the same operation as
-replaying one, since a paused run keeps no in-process state. It doubles as the
-proof the log is complete — a rebuilt transcript that matches the one the loop
-used means nothing material went unrecorded.
-"""
+"""Rebuilding a run's conversation, and its loop counters, from `run_events`."""
 
 from __future__ import annotations
 
@@ -27,12 +21,7 @@ from cortex.models import RunEvent
 
 
 class CorruptTranscript(Exception):
-    """The event log cannot be replayed.
-
-    Raised rather than skipped: continuing from a partial conversation would
-    have the model reason over a history it never saw, and its answer would cite
-    evidence it was never shown.
-    """
+    """The event log cannot be replayed."""
 
 
 @dataclass
@@ -53,11 +42,7 @@ class Progress:
 
 
 def reconstruct_transcript(events: Sequence[RunEvent]) -> tuple[str, list[llm.Message]]:
-    """Rebuild the system prompt and the message transcript a run showed the model.
-
-    `events` must be ordered by `seq`. The system prompt comes back separately
-    because `Request` carries it out of band rather than as a message.
-    """
+    """Rebuild the system prompt and the message transcript a run showed the model."""
     system = ""
     messages: list[llm.Message] = []
 
@@ -119,13 +104,7 @@ def reconstruct_transcript(events: Sequence[RunEvent]) -> tuple[str, list[llm.Me
 
 
 def replay_progress(events: Sequence[RunEvent]) -> Progress:
-    """Recover the loop counters from a run's events.
-
-    The event log is the only source of truth here, deliberately: columns on
-    `agent_runs` updated as the loop goes would be a second record that a crash
-    between the two writes could leave disagreeing with the transcript — and the
-    transcript is what a resumed run reasons from.
-    """
+    """Recover the loop counters from a run's events."""
     progress = Progress()
 
     for event in events:
@@ -158,13 +137,7 @@ def replay_progress(events: Sequence[RunEvent]) -> Progress:
 
 
 def _substitute(messages: list[llm.Message], event: RunEvent, payload: dict[str, Any]) -> None:
-    """Replace compacted tool messages verbatim, by `tool_call_id`.
-
-    The tool message always exists by now — it was appended by an earlier
-    `tool_call_finished`, and events are processed in seq order. A missing one
-    means a corrupted log and must raise: silently skipping would hand a resumed
-    run a transcript the model never saw.
-    """
+    """Replace compacted tool messages verbatim, by `tool_call_id`."""
     for entry in _items(payload.get("compactions")):
         tool_call_id = str(entry.get("tool_call_id") or "")
         content = str(entry.get("content") or "")

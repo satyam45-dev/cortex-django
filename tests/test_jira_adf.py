@@ -1,9 +1,4 @@
-"""ADF conversion in both directions.
-
-The unknown-node case is the one that matters: Atlassian adds node types over
-time, and a renderer that drops what it does not recognize is how an agent ends
-up confidently reporting that a ticket says nothing.
-"""
+"""ADF conversion in both directions."""
 
 from __future__ import annotations
 

@@ -1,10 +1,4 @@
-"""Test settings.
-
-Celery runs eagerly: enqueues go through a FakeEnqueuer and tasks are called
-directly, so no broker is needed and the suite passes on a fresh clone. The .env
-load happens first because TEST_DATABASE_URL must be in the environment by the
-time DATABASE_URL is defaulted from it.
-"""
+"""Test settings."""
 
 import os
 from pathlib import Path

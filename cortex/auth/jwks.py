@@ -1,7 +1,4 @@
-"""Google's published signing keys, fetched and cached.
-
-Ports `internal/auth/jwks.go`.
-"""
+"""Google's published signing keys, fetched and cached."""
 
 from __future__ import annotations
 
@@ -30,11 +27,7 @@ class JWKSError(Exception):
 
 
 class JWKSCache:
-    """Caches an RSA JWK set, refetching on expiry and on an unknown kid.
-
-    Lock-guarded because several logins can land at once and each would
-    otherwise notice the staleness and fire its own fetch.
-    """
+    """Caches an RSA JWK set, refetching on expiry and on an unknown kid."""
 
     def __init__(
         self, url: str, *, http_client: httpx.Client | None = None, ttl: float = JWKS_TTL

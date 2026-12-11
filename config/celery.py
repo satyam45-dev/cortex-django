@@ -1,12 +1,4 @@
-"""Celery application.
-
-The queue split mirrors the Go implementation's River queues, and it is the
-design rather than packaging: an agent run occupies its worker for tens of
-seconds and a dozen paid LLM calls; a full source crawl makes hundreds of API
-calls and can run for minutes; a write is one HTTP request whose latency a
-person is watching. Sharing one queue would let a reindex stall the runs a user
-is waiting on.
-"""
+"""Celery application."""
 
 import os
 

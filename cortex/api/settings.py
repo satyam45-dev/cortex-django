@@ -1,9 +1,4 @@
-"""GET / PUT / DELETE /api/settings/llm-key — bring-your-own-key.
-
-Ports `internal/api/settings.go`. The key itself is returned by no endpoint and
-logged by no handler; everything the API will ever say about a stored key is its
-provider and last four characters.
-"""
+"""GET / PUT / DELETE /api/settings/llm-key — bring-your-own-key."""
 
 from __future__ import annotations
 

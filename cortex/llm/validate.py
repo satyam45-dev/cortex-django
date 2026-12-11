@@ -1,10 +1,4 @@
-"""Proving a pasted API key works, with the cheapest call the provider offers.
-
-Ports `llm.ValidateOpenAIKey`. Listing models costs no tokens, which is what
-makes validating at paste time affordable — and validating at paste time is what
-turns a wrong key into an inline error rather than a run that fails minutes later
-with a provider's stack trace in it.
-"""
+"""Proving a pasted API key works, with the cheapest call the provider offers."""
 
 from __future__ import annotations
 
@@ -25,12 +19,7 @@ REJECTING_STATUSES = frozenset({401, 403})
 
 
 class KeyValidationError(Exception):
-    """The provider rejected the key, and `reason` is the provider's own words.
-
-    Safe to return verbatim — it describes the user's **own** key — and
-    deliberately not logged, because the surrounding text of a 401 body can
-    carry the partially-masked key itself.
-    """
+    """The provider rejected the key, and `reason` is the provider's own words."""
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)

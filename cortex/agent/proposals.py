@@ -1,11 +1,4 @@
-"""Proposing a write, and pausing on it.
-
-The loop never performs a write: a write tool returns a proposal, this module
-records it and stops the run, and separate tasks execute and resume after a
-human approves. The claim is structural — the orchestrator holds a `Registry`
-whose members can only return a `Proposal` and never a `Writer`, so no amount of
-prompt injection reaches an upstream mutation.
-"""
+"""Proposing a write, and pausing on it."""
 
 from __future__ import annotations
 
@@ -78,12 +71,7 @@ def record_proposal(
     tool_name: str,
     proposal: Proposal,
 ) -> ProposalOutcome:
-    """Persist a proposed write and report what the loop should do about it.
-
-    Runs in its own transaction alongside the `action_proposed` event, so the row
-    and the event announcing it land together: a row with no event is invisible
-    in the run's timeline, and an event with no row points at nothing.
-    """
+    """Persist a proposed write and report what the loop should do about it."""
     payload_json = json.dumps(proposal.payload)
     key = idempotency_key(run_id, proposal.action, payload_json)
     out = ProposalOutcome()
@@ -132,12 +120,7 @@ def record_proposal(
 
 
 def _insert_action(run_id: UUID, owner_id: UUID, proposal: Proposal, key: str) -> UUID | None:
-    """Insert the row, or return None when the idempotency key already exists.
-
-    Raw SQL because the ORM cannot express `ON CONFLICT DO NOTHING RETURNING`,
-    and knowing whether THIS call created the row is what decides between
-    announcing a fresh proposal and reusing a decision already made.
-    """
+    """Insert the row, or return None when the idempotency key already exists."""
     action_id = uuid.uuid4()
     with connection.cursor() as cursor:
         cursor.execute(
@@ -164,13 +147,7 @@ def _insert_action(run_id: UUID, owner_id: UUID, proposal: Proposal, key: str) -
 
 
 def check_write_limit(owner_id: UUID) -> str:
-    """The refusal text when the owner has reached their hourly write ceiling.
-
-    Enforced at proposal time rather than at execution: a limit that fires after
-    a person has read a payload and clicked approve has wasted the one expensive
-    part of this mechanism — their attention — and told them nothing they could
-    have acted on.
-    """
+    """The refusal text when the owner has reached their hourly write ceiling."""
     limit = int(settings.WRITES_PER_USER_PER_HOUR)
     if limit <= 0:
         return ""

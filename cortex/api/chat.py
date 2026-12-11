@@ -1,9 +1,4 @@
-"""POST /api/chat — record a question and queue the run that answers it.
-
-The body is decoded by hand, not through a Ninja request schema: the contract
-fixes each rejection's status, message and order, and the first three (content
-type, size cap, undecodable body) are decided before a schema could run.
-"""
+"""POST /api/chat — record a question and queue the run that answers it."""
 
 from __future__ import annotations
 
@@ -52,11 +47,7 @@ ZERO_UUID = UUID(int=0)
 
 
 class ChatResponse(Schema):
-    """The 202 body. Mirrors `ChatResponse` in the frozen contract.
-
-    No `answer` field: a run makes a dozen LLM calls and several upstream round
-    trips, so the caller gets a run to poll and the work happens on the queue.
-    """
+    """The 202 body. Mirrors `ChatResponse` in the frozen contract."""
 
     conversation_id: UUID
     run_id: UUID
@@ -127,11 +118,7 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
 
 
 def _decode(request: HttpRequest) -> dict[str, Any]:
-    """Read and decode the request body, enforcing the transport-level rules.
-
-    The content-type check is CSRF defence: without it this is a CORS-"simple"
-    request any page could POST cross-origin, with no preflight.
-    """
+    """Read and decode the request body, enforcing the transport-level rules."""
     if request.content_type != "application/json":
         raise UnsupportedMediaType()
 
@@ -162,11 +149,7 @@ def _message(payload: dict[str, Any]) -> str:
 
 
 def _conversation_id(payload: dict[str, Any]) -> UUID | None:
-    """Parse `conversation_id`, which is optional by absence and never by value.
-
-    A zero-UUID sentinel for "not supplied" makes an explicitly-sent zero UUID
-    silently start a new conversation instead of 404ing, so absence is `None`.
-    """
+    """Parse `conversation_id`, which is optional by absence and never by value."""
     raw = payload.get("conversation_id")
     if raw is None or raw == "":
         return None
@@ -182,10 +165,7 @@ def _conversation_id(payload: dict[str, Any]) -> UUID | None:
 
 
 def _title(message: str) -> str:
-    """The conversation title: the message cut to 80 characters.
-
-    Counted in characters, not bytes, so multi-byte text is never split.
-    """
+    """The conversation title: the message cut to 80 characters."""
     if len(message) <= MAX_TITLE_CHARS:
         return message
     return message[:MAX_TITLE_CHARS].strip() + "…"

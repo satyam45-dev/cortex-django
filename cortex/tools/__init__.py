@@ -1,9 +1,4 @@
-"""The tool contract, the registry, and the argument validator.
-
-`build_demo_registry` is deliberately not re-exported: constructing it imports
-every upstream client, and the API process never runs a tool. Callers say
-`from cortex.tools.registry import build_demo_registry`.
-"""
+"""The tool contract, the registry, and the argument validator."""
 
 from cortex.tools.base import (
     MAX_SNIPPET_CHARS,

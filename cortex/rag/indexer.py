@@ -1,12 +1,5 @@
-"""The indexing pipeline: fetch everything, decide what actually changed, embed
-only that, then write.
-
-The content hash is checked before anything is embedded, so a second run over
-unchanged data costs zero API calls. Embedding happens outside any transaction
-and in batches, because holding one across a network call pins a connection for
-the whole crawl. The write is one transaction per document, storing the hash
-alongside the chunks: written separately, a half-failed document would look
-current with nothing behind it and be skipped forever after.
+"""The indexing pipeline: fetch everything, decide what actually changed, embed only that, then
+write.
 """
 
 from __future__ import annotations
@@ -38,12 +31,7 @@ WRITE_TIMEOUT_MS = 30_000
 
 
 class UnknownSourceError(Exception):
-    """A request to index a source that is not registered.
-
-    Its own class rather than a string match, so the task layer can tell a
-    permanent failure (this name will never be valid) from a transient one (Jira
-    returned a 503) and skip the retry.
-    """
+    """A request to index a source that is not registered."""
 
 
 class IndexingError(Exception):
@@ -73,13 +61,7 @@ class _Pending:
 
 
 def content_hash(document: Document) -> str:
-    """The idempotence key.
-
-    Title and URL are hashed alongside the body because both are rendered in
-    citations — a page renamed with its text untouched has to be re-stored even
-    though its chunks would embed identically. The NUL separator exists so that
-    moving text between the title and the body cannot produce the same digest.
-    """
+    """The idempotence key."""
     digest = hashlib.sha256()
     for part in (document.title, document.url, document.content):
         digest.update(part.encode())
@@ -100,9 +82,9 @@ class Indexer:
         overlap_tokens: int,
         embed_batch: int = DEFAULT_EMBED_BATCH,
     ) -> None:
-        """`overlap_tokens=0` means "no overlap", not "the default" — only a
-        negative value falls back. Zero is a coherent request, but it does mean a
-        caller who forgets the field gets no overlap, so wire it explicitly."""
+        """`overlap_tokens=0` means "no overlap", not "the default" — only a negative value falls
+        back.
+        """
         self._embedder = embedder
         self._sources: dict[str, DocumentSource] = {}
         for source in sources:
@@ -298,11 +280,7 @@ def _bound_write() -> None:
 
 
 def _bounded[T](work: Callable[[], T], timeout: float) -> T:
-    """Run `work` on its own thread so the wait is bounded.
-
-    Python has no cancellation, so an abandoned call keeps running; the client's
-    own request timeout is what eventually stops it.
-    """
+    """Run `work` on its own thread so the wait is bounded."""
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cortex-index")
     try:
         return executor.submit(work).result(timeout=timeout)

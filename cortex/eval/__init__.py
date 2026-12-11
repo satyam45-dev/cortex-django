@@ -1,9 +1,4 @@
-"""The evaluation harness: YAML cases through the real agent, graded.
-
-Three metrics are judged by a model with a strict structured verdict, and two
-are mechanical. Citation accuracy is deliberately two metrics — the source
-overlap and the judged snippet support — so a regression names its half.
-"""
+"""The evaluation harness: YAML cases through the real agent, graded."""
 
 from cortex.eval.cases import CATEGORIES, Case, CaseError, load_cases, parse_case
 from cortex.eval.grade import (

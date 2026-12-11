@@ -1,7 +1,4 @@
-"""Aggregating graded cases: the JSONL, the printed table, and the stored row.
-
-Per-case detail stays in the JSONL. The table is for trend lines, not forensics.
-"""
+"""Aggregating graded cases: the JSONL, the printed table, and the stored row."""
 
 from __future__ import annotations
 

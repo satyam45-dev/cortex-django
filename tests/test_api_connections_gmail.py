@@ -1,10 +1,4 @@
-"""Connecting a Gmail mailbox.
-
-The permission to send mail as somebody is the sharpest thing this server ever
-asks for, so the assertions are mostly about the two ways it must not be
-acquired: a consent screen that never named it, and a callback that says it was
-granted when the grant does not carry it.
-"""
+"""Connecting a Gmail mailbox."""
 
 from __future__ import annotations
 

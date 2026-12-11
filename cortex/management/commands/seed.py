@@ -1,9 +1,4 @@
-"""`manage.py seed` — load the committed demo fixtures into Jira, Notion and Gmail.
-
-Every write here is irreversible and lands in a live third-party account, which
-is why `--confirm` is mandatory and why the fixture project keys are checked
-against the configured pin before anything is sent.
-"""
+"""`manage.py seed` — load the committed demo fixtures into Jira, Notion and Gmail."""
 
 from __future__ import annotations
 

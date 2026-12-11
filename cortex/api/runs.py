@@ -1,7 +1,4 @@
-"""GET /api/runs/{id} — the polling half of the async chat flow.
-
-Ports `internal/api/runs.go`.
-"""
+"""GET /api/runs/{id} — the polling half of the async chat flow."""
 
 from __future__ import annotations
 
@@ -17,12 +14,7 @@ from cortex.models import AgentRun
 
 
 class RunResponse(Schema):
-    """Mirrors `RunResponse` in the frozen contract.
-
-    `answer` and `error` are sent as null, never omitted: a poller has to tell a
-    working run from one that finished with nothing to say. Hence no
-    `exclude_none` on the operation below.
-    """
+    """Mirrors `RunResponse` in the frozen contract."""
 
     run_id: UUID
     conversation_id: UUID

@@ -292,12 +292,7 @@ class DocumentChunk(models.Model):
 
 
 class IndexJob(models.Model):
-    """When a source's crawl last finished, and nothing else.
-
-    No counterpart in the Go schema: River exposed `river_job` for "when did the
-    last index run finalize?", and Celery has no equivalent, so the task writes
-    its own stamp. The Sources refresh cooldown reads it.
-    """
+    """When a source's crawl last finished, and nothing else."""
 
     source = models.TextField(primary_key=True)
     finished_at = models.DateTimeField(null=True)

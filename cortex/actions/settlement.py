@@ -1,11 +1,4 @@
-"""Deciding, in one place, whether a settled action releases its run.
-
-Under READ COMMITTED, two actions settling at once each see the other's
-pre-commit state, both count one outstanding action and neither resumes — and
-the sweep only scans pending rows, so nothing finds the run again. The per-run
-row lock as the FIRST statement serializes them; the run row rather than an
-advisory lock, so COMMIT releases it with no unlock to leak.
-"""
+"""Deciding, in one place, whether a settled action releases its run."""
 
 from __future__ import annotations
 
@@ -26,23 +19,12 @@ def lock_run(run_id: UUID) -> None:
 
 
 def unsettled_count(run_id: UUID) -> int:
-    """How many of a run's actions are still pending, approved or executing.
-
-    Counted inside the settling transaction so the row just written is included
-    — otherwise the count would say the run is still waiting on the thing that
-    just finished.
-    """
+    """How many of a run's actions are still pending, approved or executing."""
     return AgentAction.objects.filter(agent_run_id=run_id, status__in=UNSETTLED_STATUSES).count()
 
 
 def resume_if_settled(run_id: UUID) -> bool:
-    """Queue the run's continuation once nothing on it is outstanding.
-
-    Asked before enqueueing rather than inside the resume task, so a two-write
-    run queues at most one resume instead of a task with nothing to do. Must be
-    called inside a transaction; the enqueue is deferred to commit so no worker
-    starts before the settlement it is based on is visible.
-    """
+    """Queue the run's continuation once nothing on it is outstanding."""
     from cortex.tasks import get_enqueuer
 
     lock_run(run_id)

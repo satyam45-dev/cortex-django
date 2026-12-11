@@ -1,9 +1,4 @@
-"""The Gmail executor: the only code that can put mail in somebody's outbox.
-
-A separate module from the tools because they are used at different moments by
-different code — the tool goes into a run's registry, the writer into the
-execution task's, and the task runs when no agent loop exists at all.
-"""
+"""The Gmail executor: the only code that can put mail in somebody's outbox."""
 
 from __future__ import annotations
 

@@ -1,11 +1,4 @@
-"""Sign-in state, carried in Django's own sessions.
-
-`django.contrib.sessions` with the database backend is the same design as the Go
-`sessions` table — a server-side revocable row with a hashed key in the cookie —
-so the half worth porting is the OIDC dance, not this. The Go table's 30-day TTL
-is `SESSION_COOKIE_AGE`, and expired-row sweeping is `manage.py clearsessions`
-rather than opportunistic work at login.
-"""
+"""Sign-in state, carried in Django's own sessions."""
 
 from __future__ import annotations
 
@@ -18,12 +11,7 @@ SESSION_USER_KEY = "cortex_user_id"
 
 
 def login(request: HttpRequest, user_id: UUID) -> None:
-    """Sign a user in, **cycling the session key first**.
-
-    Without the cycle, a session id an attacker planted in the victim's browser
-    before sign-in is still valid after it — session fixation. Cycling issues a
-    new key and deletes the old row, so the planted id authenticates nobody.
-    """
+    """Sign a user in, **cycling the session key first**."""
     request.session.cycle_key()
     request.session[SESSION_USER_KEY] = str(user_id)
     request.session.set_expiry(settings.SESSION_COOKIE_AGE)

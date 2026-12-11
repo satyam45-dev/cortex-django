@@ -1,10 +1,4 @@
-"""The shared HTTP core behind Jira, Notion and Gmail.
-
-The three differ in everything easy and agree on everything hard: backoff that
-honours `Retry-After`, a per-account request budget, a cap on buffered response
-bytes, and never letting a URL or credential into an error string. Two hooks
-carry the variation — `authorize` and `parse_error`.
-"""
+"""The shared HTTP core behind Jira, Notion and Gmail."""
 
 from __future__ import annotations
 
@@ -38,11 +32,7 @@ RETRY_BASE_DELAY = 0.5
 
 
 def permanent_status(status: int) -> bool:
-    """Whether a status makes retrying pointless.
-
-    Every integration's error type exposes this as `permanent()` so the agent
-    loop can decide whether a failed tool call deserves a second attempt.
-    """
+    """Whether a status makes retrying pointless."""
     return status < 500 and status != 429
 
 
@@ -53,23 +43,12 @@ URL_REDACTED = "[url removed]"
 
 
 def redact_urls(text: str) -> str:
-    """Strip absolute URLs out of text an upstream system supplied.
-
-    Our own errors never carry a URL, but a provider's message can echo the
-    request back — proxies and gateways do it routinely — and that text becomes
-    a tool observation, a stored event, a `tool_calls.error` row and a line in
-    the trace panel all at once. A request URL carries the host and, with a
-    query string, can carry the credential.
-    """
+    """Strip absolute URLs out of text an upstream system supplied."""
     return _URL_IN_TEXT.sub(URL_REDACTED, text)
 
 
 class TransportError(Exception):
-    """A transport-level failure, carrying only the service and the category.
-
-    The URL is stripped deliberately: this text reaches `tool_calls.error`, the
-    event log, the model's transcript and the trace endpoint, all at once.
-    """
+    """A transport-level failure, carrying only the service and the category."""
 
     def __init__(self, service: str, message: str, *, is_permanent: bool = False) -> None:
         super().__init__(f"{service}: {message}")
@@ -135,12 +114,7 @@ def _category(exc: Exception) -> str:
 
 
 class Client:
-    """One service's HTTP transport.
-
-    Safe for concurrent use, and it serializes its own requests through a
-    throttle: the agent may run several tool calls at once and a provider counts
-    them against a single per-account budget.
-    """
+    """One service's HTTP transport."""
 
     def __init__(
         self,
@@ -212,10 +186,7 @@ class Client:
         headers: Mapping[str, str] | None = None,
         decode: bool = True,
     ) -> Any:
-        """Issue a request, retrying throttled and server-side failures.
-
-        The body is serialised once up front so a retry replays the same bytes.
-        """
+        """Issue a request, retrying throttled and server-side failures."""
         payload = raw_body
         if payload is None and body is not None:
             payload = json.dumps(body).encode()

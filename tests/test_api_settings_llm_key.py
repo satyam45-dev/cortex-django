@@ -1,10 +1,4 @@
-"""Bring-your-own-key: GET / PUT / DELETE /api/settings/llm-key.
-
-**Why a transport and not respx.** The OpenAI SDK is built on `httpx2`, which
-respx does not patch at all, so a respx route would match nothing and the test
-would hit the real API. The MockTransport below is the same technique used for
-the provider tests: assert the outgoing request, script the reply.
-"""
+"""Bring-your-own-key: GET / PUT / DELETE /api/settings/llm-key."""
 
 from __future__ import annotations
 
@@ -52,11 +46,7 @@ def unreachable(request: httpx2.Request) -> httpx2.Response:
 
 @pytest.fixture
 def provider(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[Handler], None]]:
-    """Point the handler's validation call at a scripted OpenAI.
-
-    The real `validate_openai_key` still runs — only its transport is swapped —
-    so the status-to-error mapping under test is the production one.
-    """
+    """Point the handler's validation call at a scripted OpenAI."""
     installed: list[Handler] = [accepts]
 
     def validate(api_key: str, base_url: str = "") -> None:

@@ -1,8 +1,4 @@
-"""The two mechanical metrics, and the shape every metric reports in.
-
-Citation accuracy is deliberately two metrics — the mechanical source overlap
-and the judged snippet support — so a regression names its half.
-"""
+"""The two mechanical metrics, and the shape every metric reports in."""
 
 from __future__ import annotations
 
@@ -51,12 +47,7 @@ class MetricResult:
 def match_sources(
     expected: Sequence[str], evidence: Sequence[Evidence]
 ) -> tuple[list[str], list[str]]:
-    """Which expected sources were found among the run's evidence, and which
-    were not.
-
-    A source matches when it is a case-insensitive substring of a row's
-    `external_id`, `title` or `url`.
-    """
+    """Which expected sources were found among the run's evidence, and which were not."""
     matched: list[str] = []
     missing: list[str] = []
     for want in expected:
@@ -73,11 +64,7 @@ def _matches(needle: str, row: Evidence) -> bool:
 
 
 def grade_source_overlap(case: Case, evidence: Sequence[Evidence]) -> MetricResult:
-    """Passes when every expected source matched something the run gathered.
-
-    A negative case has no expected sources and passes vacuously — the honesty
-    of its answer is correctness's job.
-    """
+    """Passes when every expected source matched something the run gathered."""
     if not case.expected_sources:
         return MetricResult(passed=True, detail="no expected sources")
     matched, missing = match_sources(case.expected_sources, evidence)

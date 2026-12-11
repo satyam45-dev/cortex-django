@@ -1,10 +1,4 @@
-"""A fake Google: an RSA signing key, a JWK set, and minted ID tokens.
-
-No test in this suite ever reaches accounts.google.com. The signing key is
-generated once per session and the endpoints are served by respx, which is what
-lets the callback's signature, issuer, audience, expiry and nonce checks each be
-exercised by changing one claim at a time.
-"""
+"""A fake Google: an RSA signing key, a JWK set, and minted ID tokens."""
 
 from __future__ import annotations
 

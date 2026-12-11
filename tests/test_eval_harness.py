@@ -1,9 +1,4 @@
-"""The eval harness: loading cases, the mechanical metrics, and the report.
-
-Nothing here calls a model or spends money: the judges take a provider, so a
-fake returning canned verdict JSON exercises every prompt wrapper with no
-network.
-"""
+"""The eval harness: loading cases, the mechanical metrics, and the report."""
 
 from __future__ import annotations
 

@@ -1,10 +1,4 @@
-"""Atlassian Document Format conversion, both directions.
-
-Reads need ADF to text: REST v3 returns descriptions and comment bodies as a
-node tree, and handing that tree to the model would spend the token budget on
-structural noise. Writes need text to ADF: the same v3 endpoints reject a plain
-string for those fields. Both live here so the round trip is tested as one.
-"""
+"""Atlassian Document Format conversion, both directions."""
 
 from __future__ import annotations
 
@@ -12,12 +6,7 @@ from typing import Any
 
 
 def adf_to_text(raw: Any) -> str:
-    """Render an ADF document as plain text.
-
-    Unknown node types are descended into rather than skipped: Atlassian adds
-    types over time, and silently dropping a container loses real content — the
-    failure that makes an agent confidently claim a ticket says nothing.
-    """
+    """Render an ADF document as plain text."""
     if isinstance(raw, str):
         # Some endpoints (and v2 responses) return a bare string where v3
         # returns a document. Accept both so a mixed response cannot fail.
@@ -32,12 +21,7 @@ def adf_to_text(raw: Any) -> str:
 
 
 def text_to_adf(text: str) -> dict[str, Any]:
-    """Build a minimal ADF document, one paragraph per non-empty line.
-
-    The round trip is knowingly lossy: italics, strikethrough and nesting do not
-    survive it, and blank lines are dropped because an empty paragraph is
-    invalid ADF.
-    """
+    """Build a minimal ADF document, one paragraph per non-empty line."""
     content: list[dict[str, Any]] = []
     for line in text.replace("\r\n", "\n").split("\n"):
         trimmed = line.strip()

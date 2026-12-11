@@ -1,9 +1,4 @@
-"""The Sources view: what has been indexed, and the button that refreshes it.
-
-Neither listing endpoint is user-scoped — the index is the deployment's. Refresh
-is open to any authenticated user, gated by a server-enforced cooldown instead of
-an admin check: the upstreams are rate-limited, so more often buys 429s.
-"""
+"""The Sources view: what has been indexed, and the button that refreshes it."""
 
 from __future__ import annotations
 
@@ -74,12 +69,7 @@ class RefreshResponse(Schema):
 
 @api.post("/documents/refresh", response={202: RefreshResponse}, url_name="refresh_documents")
 def refresh_documents(request: HttpRequest) -> Status[RefreshResponse]:
-    """Queue a crawl of every configured source, behind the cooldown.
-
-    The content type is checked before the configuration, so the CSRF guard this
-    endpoint shares with POST /api/chat answers the same way on every
-    deployment — a 503 here would be a browser learning it need not preflight.
-    """
+    """Queue a crawl of every configured source, behind the cooldown."""
     require_json(request)
     sources = demo_source_names()
     if not sources:
@@ -169,12 +159,7 @@ def _matching(rows: Any, query: str) -> Any:
 
 
 def _counts(query: str) -> dict[str, int]:
-    """The counts share the search filter but never the source filter.
-
-    The tabs show what each source holds under the current search, and a tab
-    count that zeroes out the moment another tab is selected reads as a data bug.
-    A source with no matches is absent from the map, which is in contract.
-    """
+    """The counts share the search filter but never the source filter."""
     rows = Document.objects.all()
     if query:
         rows = _matching(rows, query)

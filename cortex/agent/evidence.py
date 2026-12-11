@@ -1,10 +1,4 @@
-"""Evidence rows: the citable sources a run touched.
-
-`evidence.seq` is the citation number the model is shown and cites by — 1..N per
-run, in the order the run discovered them. It is stored rather than derived from
-row order because the primary key is a UUID and "the third row" is not a stable
-concept.
-"""
+"""Evidence rows: the citable sources a run touched."""
 
 from __future__ import annotations
 
@@ -33,11 +27,7 @@ RETURNING seq
 
 
 def evidence_key(item: EvidenceItem) -> str:
-    """The identity an item is deduplicated by within a run.
-
-    `external_id` is what every tool sets, but the type does not enforce it; the
-    URL is the next-best stable identifier and the title a last resort.
-    """
+    """The identity an item is deduplicated by within a run."""
     for candidate in (item.external_id, item.url, item.title):
         trimmed = candidate.strip()
         if trimmed:
@@ -46,12 +36,8 @@ def evidence_key(item: EvidenceItem) -> str:
 
 
 def insert_evidence(run_id: UUID, tool_call_id: UUID, item: EvidenceItem) -> bool:
-    """Store one citable item, assigning this run's next citation number (or
-    reusing the number the item already has).
-
-    Returns False when the item was unidentifiable and dropped: such an item
-    cannot be deduplicated, so every one would collide on `(run, source, "")` and
-    silently overwrite the previous one's tool_call_id.
+    """Store one citable item, assigning this run's next citation number (or reusing the number
+    the item already has).
     """
     external_id = evidence_key(item)
     if not item.source or not external_id:
@@ -79,11 +65,7 @@ def insert_evidence(run_id: UUID, tool_call_id: UUID, item: EvidenceItem) -> boo
 def record_evidence(
     run_id: UUID, tool_call_id: UUID, tool_name: str, items: tuple[EvidenceItem, ...]
 ) -> None:
-    """Register every item a tool call surfaced, logging the ones it dropped.
-
-    A tool whose evidence is systematically unidentifiable would otherwise lose
-    every citation it could have supported in total silence.
-    """
+    """Register every item a tool call surfaced, logging the ones it dropped."""
     for item in items:
         if not insert_evidence(run_id, tool_call_id, item):
             logger.warning(

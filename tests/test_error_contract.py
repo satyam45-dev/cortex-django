@@ -1,11 +1,4 @@
-"""Every non-2xx body is exactly `{"error": "..."}`.
-
-Not a style choice. The frontend's API client reads `body.error` on every
-failure and routes on two of those strings; a handler that returns a different
-shape does not produce a worse message, it produces a client that navigates
-nowhere. The assertions below compare the *key set*, so an extra key fails even
-when `error` is present and correct.
-"""
+"""Every non-2xx body is exactly `{"error": "..."}`."""
 
 from __future__ import annotations
 
@@ -42,9 +35,9 @@ def test_a_handled_not_found_answers_in_the_error_shape(user: User, api_client: 
 def test_an_unhandled_exception_answers_in_the_error_shape(
     user: User, api_client: Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The message is generic and the detail is logged, never returned: an
-    unhandled exception's string routinely carries a query, a URL or a
-    credential."""
+    """The message is generic and the detail is logged, never returned: an unhandled exception's
+    string routinely carries a query, a URL or a credential.
+    """
 
     def explode(request: Any) -> User:
         raise RuntimeError("secret detail: postgres://user:password@host/db")
@@ -60,10 +53,9 @@ def test_an_unhandled_exception_answers_in_the_error_shape(
 
 
 def test_a_request_validation_failure_is_reshaped_from_ninjas_default() -> None:
-    """Ninja's own shape is `{"detail": [...]}`, which no frontend code path
-    reads — it reaches the user as "request failed (422)". This asserts the
-    override, by calling the registered handler with the error Ninja would
-    raise."""
+    """Ninja's own shape is `{"detail": [...]}`, which no frontend code path reads — it reaches
+    the user as "request failed (422)".
+    """
     error = ValidationError(
         [{"type": "missing", "loc": ("body", "payload", "message"), "msg": "Field required"}]
     )

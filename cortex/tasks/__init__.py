@@ -1,11 +1,4 @@
-"""The queue boundary.
-
-`get_enqueuer()` is the one place an `Enqueuer` is resolved, and the Celery
-implementation is imported inside it rather than at module scope. That import
-placement is the whole point of the package: **the API layer must never import
-Celery**, exactly as the Go API never imports River, so that a handler test runs
-with no broker, no worker and no queue configuration at all.
-"""
+"""The queue boundary."""
 
 from __future__ import annotations
 
@@ -32,13 +25,7 @@ def get_enqueuer() -> Enqueuer:
 
 @contextmanager
 def use_enqueuer(enqueuer: Enqueuer) -> Iterator[Enqueuer]:
-    """Substitute an enqueuer for the duration of a block.
-
-    An explicit seam rather than monkeypatching a handler's imported name: the
-    handler resolves through `get_enqueuer()` on every request, so the override
-    works no matter which module did the importing, and it is restored even when
-    the block raises.
-    """
+    """Substitute an enqueuer for the duration of a block."""
     global _override
     previous = _override
     _override = enqueuer

@@ -1,10 +1,4 @@
-"""Running the cases through the real agent, and grading what they produced.
-
-The orchestrator is driven directly rather than through Celery, since queue
-semantics are not what an eval measures and the graded artefact is identical.
-Runs belong to a dedicated eval user on the server's own key, so an eval never
-bills anybody and its conversations appear in nobody's list.
-"""
+"""Running the cases through the real agent, and grading what they produced."""
 
 from __future__ import annotations
 
@@ -150,24 +144,16 @@ class Runner:
         result.tool_calls = ToolCall.objects.filter(agent_run_id=run_id).count()
 
     def _observations(self, run_id: UUID) -> list[str]:
-        """What the model actually read, rebuilt from the run's own event log —
-        the same replay pause/resume relies on.
-
-        The faithfulness judge grades against these rather than only the
-        ~300-character evidence snippets, which systematically under-represent
-        what the agent saw.
+        """What the model actually read, rebuilt from the run's own event log — the same replay
+        pause/resume relies on.
         """
         events = list(RunEvent.objects.filter(agent_run_id=run_id).order_by("seq"))
         _, messages = reconstruct_transcript(events)
         return [message.content for message in messages if message.role == "tool"]
 
     def _setup(self, case: Case) -> UUID:
-        """The rows one agent run needs, in one transaction — the chat handler's
-        work minus the queue.
-
-        A fresh conversation per case is the isolation: the loop loads history
-        by conversation, so each run's transcript starts with exactly its own
-        question and parallel cases share nothing but the pool.
+        """The rows one agent run needs, in one transaction — the chat handler's work minus the
+        queue.
         """
         with transaction.atomic():
             user, _ = User.objects.get_or_create(email=self.user_email)

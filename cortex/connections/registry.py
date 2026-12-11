@@ -1,12 +1,4 @@
-"""Each run's tool registry, built from the run owner's source connections.
-
-Ports `internal/connections/registry.go`. The rule the whole feature turns on is
-here: **demo mode is all-or-nothing**. Zero connections plus the demo toggle gets
-the full demo registry; ANY connection gets ONLY the user's connected sources —
-no demo clients and, crucially, no knowledge-base tool, because the indexed
-corpus IS the demo workspace and offering it to someone answering from their own
-Jira would let demo content into an answer about their real data.
-"""
+"""Each run's tool registry, built from the run owner's source connections."""
 
 from __future__ import annotations
 
@@ -58,13 +50,8 @@ UNDECRYPTABLE = "stored credentials could not be decrypted — reconnect the sou
 
 
 class NoSourcesConnected(Exception):
-    """The account has nothing to search: no connections, and either no demo
-    workspace or the demo not asked for.
-
-    Deliberately distinct from `NoUsableSources`, which means the user HAS
-    sources and every one is broken. This is a run that should never start — the
-    chat handler turns it into the conflict that routes them to Connections, and
-    no run row is created.
+    """The account has nothing to search: no connections, and either no demo workspace or the
+    demo not asked for.
     """
 
 
@@ -114,12 +101,7 @@ class RegistryBuilder:
         return registry, sources
 
     def writers_for_user(self, user_id: UUID) -> ActionRegistry:
-        """The executors for one user's approved writes.
-
-        An empty registry rather than an error when nothing is write-enabled: an
-        approval whose capability has since been switched off is a failed action
-        with a clear reason, not a task that retries forever.
-        """
+        """The executors for one user's approved writes."""
         infos = self._service.list(user_id)
         if mode(len(infos), self._service.use_demo(user_id)) == MODE_DEMO:
             # A demo-workspace user has no connections of their own to execute
@@ -137,14 +119,8 @@ class RegistryBuilder:
         return ActionRegistry(*writers)
 
     def check_write_readiness(self, user_id: UUID, source: str) -> None:
-        """Whether writes can be enabled for one source, so a user is never told
-        writes are on for a credential that cannot perform them.
-
-        What "ready" means differs per source and the differences are not
-        arbitrary: a Jira token carries whatever its account can do but the
-        account may lack permission on the site (checkable, so checked); a Gmail
-        token must carry the send scope, which only re-consent can add; Notion
-        exposes no endpoint reporting an integration's capabilities at all.
+        """Whether writes can be enabled for one source, so a user is never told writes are on
+        for a credential that cannot perform them.
         """
         if not any(info.source == source for info in self._service.list(user_id)):
             raise NoConnectionError("connections: no connection on file")
@@ -194,12 +170,7 @@ class RegistryBuilder:
         raise WritesUnavailable(f"unknown source {source!r}")
 
     def _build_source(self, user_id: UUID, info: Info) -> SourceClients | None:
-        """One connection's tools, or None when it is permanently broken.
-
-        Failures are classified three ways: permanent (marked and dropped, never
-        replaced by demo data), transient (raised, so the task retries), and a
-        race with a delete (dropped silently — there is nothing to mark).
-        """
+        """One connection's tools, or None when it is permanently broken."""
         try:
             if info.source == SOURCE_JIRA:
                 return self._jira(user_id, info)
@@ -293,11 +264,7 @@ _builder: RegistryBuilder | None = None
 
 
 def build_registry_builder() -> RegistryBuilder:
-    """The process-wide builder, built once.
-
-    Cached because the demo registry it holds carries per-upstream pacing state,
-    and rebuilding it per run would reset the throttle it exists to enforce.
-    """
+    """The process-wide builder, built once."""
     global _builder
     if _builder is None:
         from cortex.tools.registry import build_demo_registry

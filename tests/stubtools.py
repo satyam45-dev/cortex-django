@@ -13,11 +13,7 @@ from cortex.tools.write import proposed_observation
 
 
 class StubTool:
-    """A tool whose result — or failure — the test decides.
-
-    Every call is recorded, which is how the dedupe and retry tests assert how
-    many times the upstream was actually reached.
-    """
+    """A tool whose result — or failure — the test decides."""
 
     def __init__(
         self,
@@ -102,11 +98,7 @@ class SlowTool(StubTool):
 
 
 class StubWriteTool(StubTool):
-    """A write tool: it validates nothing and performs nothing, it proposes.
-
-    The marker method is what the registry and the system prompt read before any
-    tool has been called, so it is what a test asserts the gate against.
-    """
+    """A write tool: it validates nothing and performs nothing, it proposes."""
 
     def __init__(
         self,

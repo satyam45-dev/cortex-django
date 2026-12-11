@@ -1,10 +1,4 @@
-"""Properties of the repository tree itself, rather than of any Python module.
-
-The public tree must not reference the private workspace it was built from, and
-this is what keeps a stray reference out of a tracked file. Every pattern below
-is split mid-word so this file can never match its own patterns — an exempt file
-in a test whose point is "nothing is exempt" would be the hole worth having.
-"""
+"""Properties of the repository tree itself, rather than of any Python module."""
 
 from __future__ import annotations
 
@@ -50,13 +44,7 @@ def _is_git_repo() -> bool:
     ("name", "pattern"), PRIVATE_PATTERNS, ids=[n for n, _ in PRIVATE_PATTERNS]
 )
 def test_working_tree_has_no_private_planning_references(name: str, pattern: str) -> None:
-    """No tracked or newly-added file may reference the private workspace.
-
-    `--untracked` is load-bearing: without it `git grep` searches only the index,
-    so a file added by the change under review passes vacuously — and it still
-    honours both ignore lists. `-I` skips binaries, which cannot carry a readable
-    leak and would only add fixture noise.
-    """
+    """No tracked or newly-added file may reference the private workspace."""
     result = subprocess.run(
         ["git", "grep", "--untracked", "-I", "-l", "-E", pattern],
         cwd=REPO_ROOT,
@@ -82,13 +70,7 @@ def test_working_tree_has_no_private_planning_references(name: str, pattern: str
 
 @pytest.mark.skipif(not _is_git_repo(), reason="not a git working tree")
 def test_the_check_detects_a_planted_reference() -> None:
-    """The negative control, without which the check above proves nothing.
-
-    A grep searching the wrong tree reports "no matches" for every pattern, which
-    is indistinguishable from a clean repository — so a reference is planted and
-    the check must find it. The planted string is assembled at runtime, or it
-    would be a literal here that the real check matches.
-    """
+    """The negative control, without which the check above proves nothing."""
     planted = REPO_ROOT / "tests" / "_planted_leak_check.txt"
     marker = "PL" + "AN" + ".md"
     _, pattern = PRIVATE_PATTERNS[1]

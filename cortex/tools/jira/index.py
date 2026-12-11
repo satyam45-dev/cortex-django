@@ -1,11 +1,4 @@
-"""The Jira indexing crawl.
-
-Ports `internal/tools/jira/index.go`. It lives here, not in `cortex.rag`, so it
-can reuse the same search and comment fetch the tools use: the indexed copy of an
-issue is built from the same fields and the same ADF flattening the live tool
-returns, which is what stops the archive and the live read from disagreeing about
-what a ticket says.
-"""
+"""The Jira indexing crawl."""
 
 from __future__ import annotations
 
@@ -45,9 +38,7 @@ class JiraSource:
     def __init__(
         self, client: JiraClient, limit: int = 0, projects: list[str] | None = None
     ) -> None:
-        """`projects` scopes the crawl to those keys. Empty means every visible
-        project, discovered at crawl time — narrowing it is how an unrelated
-        project is kept out of the vector store."""
+        """`projects` scopes the crawl to those keys."""
         self._client = client
         self._limit = limit if limit > 0 else INDEX_MAX_ISSUES
         self._projects = list(projects or [])
@@ -56,13 +47,7 @@ class JiraSource:
         return SOURCE_JIRA
 
     def fetch_all(self) -> list[Document]:
-        """Crawl issues and fold each one's comment thread into its document.
-
-        One document per issue, comments included, rather than one per comment. A
-        comment is rarely self-contained — "agreed, let's push to the 14th" means
-        nothing without the ticket it is on — so embedding them separately
-        produces chunks that retrieve well and explain nothing.
-        """
+        """Crawl issues and fold each one's comment thread into its document."""
         issues = self._search_for_index(self._build_jql())
 
         documents: list[Document] = []
@@ -101,13 +86,7 @@ class JiraSource:
         return documents
 
     def _build_jql(self) -> str:
-        """The crawl query.
-
-        The restriction is a project list rather than a date window. Both satisfy
-        Atlassian's "unbounded query" rule, but a project list says what it means,
-        where `updated >= -520w` silently starts dropping issues the day the data
-        outlives the window.
-        """
+        """The crawl query."""
         keys = self._projects
         if not keys:
             keys = [field_text(project, "key") for project in self._client.list_projects()]
@@ -136,11 +115,7 @@ class JiraSource:
         return f"project IN ({', '.join(valid)}) {INDEX_ORDER}"
 
     def _search_for_index(self, jql: str) -> list[dict[str, Any]]:
-        """The crawl query with the wider field set.
-
-        `search_issues` is not reused: it requests the compact search fields,
-        which omit the description — the single most valuable thing to index.
-        """
+        """The crawl query with the wider field set."""
         collected: list[dict[str, Any]] = []
         page_token = ""
 
@@ -167,12 +142,7 @@ class JiraSource:
 
 
 def render_issue_document(key: str, fields: dict[str, Any], comments: list[dict[str, Any]]) -> str:
-    """Flatten an issue and its thread into indexable text.
-
-    The header carries the structured fields as prose rather than as a table:
-    they are embedded along with everything else, and "Status: Blocked" retrieves
-    for a question about blocked work in a way a bare column value does not.
-    """
+    """Flatten an issue and its thread into indexable text."""
     parts = [
         f"# {key}: {field_text(fields, 'summary')}\n",
         f"Project: {named(fields, 'project', 'unknown')}. "

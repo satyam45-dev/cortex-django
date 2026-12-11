@@ -1,9 +1,4 @@
-"""Reading a request body under the rules every mutating endpoint shares.
-
-The content-type check is CSRF defence, not validation: without it a POST is a
-CORS-"simple" request any page could send cross-origin with no preflight. It is
-per-endpoint rather than middleware so a handler that forgets it shows it.
-"""
+"""Reading a request body under the rules every mutating endpoint shares."""
 
 from __future__ import annotations
 
@@ -36,9 +31,9 @@ def read_body(request: HttpRequest, max_bytes: int = MAX_REQUEST_BYTES) -> bytes
 
 
 def decode_json(request: HttpRequest, max_bytes: int = MAX_REQUEST_BYTES) -> dict[str, Any]:
-    """Content type, size cap, then decode — in that order, because each
-    rejection has its own status and the first two must be decided before any
-    schema could run."""
+    """Content type, size cap, then decode — in that order, because each rejection has its own
+    status and the first two must be decided before any schema could run.
+    """
     require_json(request)
     raw = read_body(request, max_bytes)
     return parse_json_object(raw)

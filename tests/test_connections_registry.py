@@ -1,10 +1,4 @@
-"""The per-run tool registry, built from one user's connections.
-
-The rule under test is demo all-or-nothing: any connection of their own and the
-run sees only those sources — no demo clients, and no knowledge base, because
-the indexed corpus IS the demo workspace and it must never leak into an answer
-about somebody's real data.
-"""
+"""The per-run tool registry, built from one user's connections."""
 
 from __future__ import annotations
 
@@ -316,9 +310,7 @@ def test_a_run_with_nothing_usable_fails_with_a_trace(user: User) -> None:
 
 
 def test_a_run_for_an_account_with_nothing_connected_is_never_started(user: User) -> None:
-    """The chat endpoint turns this into a conflict; reaching the worker with it
-    means the connection vanished between enqueue and execution, and the task
-    retries rather than failing the run."""
+    """Reaching the worker means the connection vanished after enqueue, so the task retries."""
     conversation = Conversation.objects.create(user=user)
     run = AgentRun.objects.create(conversation=conversation, query="q", status="pending")
 

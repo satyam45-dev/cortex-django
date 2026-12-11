@@ -1,10 +1,4 @@
-"""PUT /api/connections/{source}/writes — turning writes on or off for one source.
-
-Separate from connecting, which grants read and nothing else: write capability
-comes only from this call, one source at a time, from the account's owner.
-Enabling is checked against the credential first; disabling is unconditional,
-because revoking permission must never depend on an upstream being reachable.
-"""
+"""PUT /api/connections/{source}/writes — turning writes on or off for one source."""
 
 from __future__ import annotations
 

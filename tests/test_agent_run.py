@@ -1,8 +1,4 @@
-"""The agent run task and the pending-run reaper.
-
-Driven with a scripted provider, an empty registry and no broker at all — the
-loop's own behaviour is asserted elsewhere; these prove the wiring.
-"""
+"""The agent run task and the pending-run reaper."""
 
 from __future__ import annotations
 
@@ -73,9 +69,9 @@ def test_a_run_records_the_answer_the_call_and_the_totals(user: User) -> None:
 
 
 def test_the_conversation_is_touched_so_it_sorts_to_the_top(user: User) -> None:
-    """`auto_now` only fires on a save of that model, and the conversation list
-    is ordered by this column — so the answer landing would otherwise leave the
-    conversation where it was."""
+    """`auto_now` only fires on a save of that model, and the conversation list is ordered by
+    this column — so the answer landing would otherwise leave the conversation where it was.
+    """
     run = conversation_with_question(user)
     before = Conversation.objects.get(id=run.conversation_id).updated_at
 
@@ -122,9 +118,9 @@ def test_a_later_turn_replays_the_whole_conversation(user: User) -> None:
 
 
 def test_a_provider_failure_is_recorded_and_does_not_raise(user: User) -> None:
-    """Retrying would spend money again to reach the same place, so an ordinary
-    provider failure is written as `failed` and the task returns normally. It
-    raises only when the failure could not be *recorded*."""
+    """Retrying would spend money again to reach the same place, so an ordinary provider failure
+    is written as `failed` and the task returns normally.
+    """
     import httpx2
     import openai
 
@@ -173,9 +169,9 @@ def test_a_completed_run_is_not_started_a_second_time(user: User) -> None:
 
 
 def test_a_run_left_running_by_a_killed_worker_can_be_reclaimed(user: User) -> None:
-    """`running` is admitted alongside `pending` on purpose: a task re-delivered
-    after its worker was killed has to be able to pick the run back up, or the
-    run sits `running` forever."""
+    """`running` is admitted alongside `pending` on purpose: a task re-delivered after its worker
+    was killed has to be able to pick the run back up, or the run sits `running` forever.
+    """
     run = conversation_with_question(user)
     AgentRun.objects.filter(id=run.id).update(status="running")
 
@@ -220,9 +216,9 @@ def test_the_celery_task_drives_the_orchestrator(
 
 
 def test_the_reaper_fails_only_stale_pending_runs(user: User) -> None:
-    """The reaper exists solely because Celery lost the transactional enqueue:
-    a process death between COMMIT and the broker call leaves a `pending` run
-    nothing will ever pick up."""
+    """The reaper exists solely because Celery lost the transactional enqueue: a process death
+    between COMMIT and the broker call leaves a `pending` run nothing will ever pick up.
+    """
     conversation = Conversation.objects.create(user=user, title="t")
 
     def make(status: str, age: timedelta) -> AgentRun:

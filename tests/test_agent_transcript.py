@@ -1,11 +1,4 @@
-"""Rebuilding a run's transcript from `run_events` alone.
-
-The equality test below is the one that must never be cut: `run_events` payloads
-have to be complete enough to reconstruct the conversation, because a paused run
-has no in-process state and resuming it *is* replaying it. The live transcript is
-captured by the `FakeProvider`'s recorded calls, so nothing in the test knows
-what the loop did except the loop.
-"""
+"""Rebuilding a run's transcript from `run_events` alone."""
 
 from __future__ import annotations
 
@@ -74,9 +67,9 @@ def orchestrator(provider: FakeProvider, registry: Registry, **kwargs: Any) -> O
 
 
 def test_a_replayed_transcript_equals_the_one_the_loop_used(user: User) -> None:
-    """A full investigation: several tool calls, an oversized result that gets
-    summarised, a compaction pass, a pause on a proposed write, a resume, a
-    completeness check, an answer and the citation pass."""
+    """A full investigation: tool calls, summarising, compaction, a paused write, resume and the
+    answer.
+    """
     run = a_run(user)
 
     def search(args: str) -> ToolResult:

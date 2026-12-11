@@ -1,10 +1,4 @@
-"""Loading and validating the graded cases.
-
-One case per YAML file in `evals/cases/`, read in sorted order so case order is
-stable across runs. Validation is strict on purpose: a typoed field name would
-otherwise become a default, and a case with a misspelled `max_tool_calls` would
-grade efficiency against zero forever.
-"""
+"""Loading and validating the graded cases."""
 
 from __future__ import annotations
 

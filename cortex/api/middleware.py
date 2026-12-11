@@ -1,10 +1,4 @@
-"""CORS, hand-rolled.
-
-Not `django-cors-headers`, because of the policy rather than the dependency:
-this API admits exactly one origin by exact string match. Origin lists, patterns
-and reflection are what a CORS library makes easy and what this API must never
-do — a reflected origin with `Allow-Credentials: true` hands out the session.
-"""
+"""CORS, hand-rolled."""
 
 from __future__ import annotations
 

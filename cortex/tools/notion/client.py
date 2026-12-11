@@ -1,9 +1,5 @@
-"""A thin Notion REST client: a pinned API version, a typed error, and the page
-and block fetches the two read tools are built on.
-
-Thin on purpose — a Notion page is a tree of block objects with far more
-structure than the model needs, and every byte handed to it is paid for again
-on each later iteration of the agent loop.
+"""A thin Notion REST client: a pinned API version, a typed error, and the page and block fetches
+the two read tools are built on.
 """
 
 from __future__ import annotations
@@ -54,11 +50,7 @@ ID_PATTERN = re.compile(
 
 
 class NotionAPIError(Exception):
-    """A non-2xx response from Notion.
-
-    The request URL is never included: this text becomes a tool observation and
-    a stored event row.
-    """
+    """A non-2xx response from Notion."""
 
     def __init__(self, status_code: int, code: str = "", message: str = "") -> None:
         self.status_code = status_code
@@ -149,11 +141,7 @@ def _title_of(properties: Mapping[str, Any]) -> str:
 
 
 def normalize_id(value: str) -> str:
-    """Validate a page or block id and render it lower-case and dashed.
-
-    Ids are interpolated into request paths, so they are validated rather than
-    merely escaped, and normalizing here keeps the loop's dedupe key single.
-    """
+    """Validate a page or block id and render it lower-case and dashed."""
     trimmed = value.strip()
     # A pasted URL ends in the id: take the last path segment, then strip a
     # title slug only when what follows the final dash is itself a 32-hex id.
@@ -243,20 +231,11 @@ class NotionClient:
 
     @property
     def transport(self) -> Transport:
-        """The shared transport, for the operator-run seeder.
-
-        This client is read-only by design, so a writer drives the transport
-        directly rather than gaining a mutating method a model could reach.
-        """
+        """The shared transport, for the operator-run seeder."""
         return self._http
 
     def current_bot(self) -> Bot:
-        """The integration this token authenticates as, via GET /v1/users/me.
-
-        It doubles as the live credential check for the paste-a-connection flow:
-        a bad token surfaces here as a `NotionAPIError` before anything is
-        stored.
-        """
+        """The integration this token authenticates as, via GET /v1/users/me."""
         raw = self._http.get("/v1/users/me")
         body = raw if isinstance(raw, Mapping) else {}
         bot = body.get("bot")
@@ -310,12 +289,7 @@ class NotionClient:
         return collected[:limit]
 
     def fetch_blocks(self, block_id: str, depth: int = 1) -> tuple[list[Block], bool]:
-        """Read a block's children to MAX_BLOCK_DEPTH.
-
-        The second value reports that MAX_BLOCKS_PER_PAGE ran out: a silently
-        truncated page would have the model read half a plan and conclude the
-        other half does not exist.
-        """
+        """Read a block's children to MAX_BLOCK_DEPTH."""
         return self._fetch_budgeted(block_id, depth, _Budget(MAX_BLOCKS_PER_PAGE))
 
     def _fetch_budgeted(

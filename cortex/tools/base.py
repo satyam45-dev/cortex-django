@@ -1,11 +1,4 @@
-"""The tool contract and the registry the agent loop resolves calls through.
-
-`content` is what the model sees and is re-charged on every later iteration, so
-tools compact aggressively; `evidence` is what citations join against, so a
-result without it makes claims that can never be sourced. The registry does not
-validate arguments — the loop does, so a bad call becomes a correctable
-observation rather than a dead run.
-"""
+"""The tool contract and the registry the agent loop resolves calls through."""
 
 from __future__ import annotations
 
@@ -22,11 +15,7 @@ class ToolError(Exception):
 
 
 class InvalidArgumentError(ToolError):
-    """The arguments were wrong, not the upstream system.
-
-    The loop checks for it to skip the retry: a malformed issue key will be
-    malformed the second time too.
-    """
+    """The arguments were wrong, not the upstream system."""
 
 
 # Evidence rows are persisted per run and rendered in the trace, so a 4KB
@@ -59,13 +48,7 @@ class EvidenceItem:
 
 @dataclass(frozen=True)
 class Document:
-    """One indexable unit of source content.
-
-    Declared beside `ToolResult` rather than in `cortex.rag` to keep the arrows
-    pointing one way: a source's crawl lives in that source's package because it
-    reuses the same client helpers the tools do, and the shared type living in
-    the RAG layer would make every tool package import it.
-    """
+    """One indexable unit of source content."""
 
     # Matches `EvidenceItem.source`, so an indexed citation and a live one are
     # the same shape.
@@ -86,12 +69,7 @@ class Document:
 
 @runtime_checkable
 class DocumentSource(Protocol):
-    """A system that can be crawled for indexable content.
-
-    `fetch_all` returns everything in one list rather than streaming: the corpora
-    here are thousands of documents at most, the crawl is bounded by a per-source
-    cap, and the indexer needs the whole set anyway to batch its embedding calls.
-    """
+    """A system that can be crawled for indexable content."""
 
     def name(self) -> str: ...
 
@@ -100,11 +78,7 @@ class DocumentSource(Protocol):
 
 @dataclass(frozen=True)
 class Proposal:
-    """A write a tool wants performed, returned instead of performing it.
-
-    `payload` is the complete final request: a human approves this exact JSON,
-    so anything left undecided would be something nobody approved.
-    """
+    """A write a tool wants performed, returned instead of performing it."""
 
     source: str
     action: str
@@ -147,11 +121,7 @@ class Tool(Protocol):
 
 @runtime_checkable
 class Proposing(Protocol):
-    """Marks a tool that proposes a write instead of performing one.
-
-    A marker rather than an inferred property: the prompt must say whether the
-    run can propose writes before any tool has been called.
-    """
+    """Marks a tool that proposes a write instead of performing one."""
 
     def proposes_write(self) -> None: ...
 

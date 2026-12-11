@@ -1,11 +1,4 @@
-"""The Notion half of the seeder: the pages that carry what Jira omits.
-
-The fixtures are written as markdown and uploaded as Notion blocks, so this is
-the inverse of `cortex.tools.notion.blocks`. The subset is deliberately small —
-headings, bullets, numbered items, to-dos, quotes, code fences, dividers,
-paragraphs, and inline bold, code and links — and anything else arrives as
-literal text rather than silently vanishing.
-"""
+"""The Notion half of the seeder: the pages that carry what Jira omits."""
 
 from __future__ import annotations
 

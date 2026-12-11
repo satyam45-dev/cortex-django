@@ -1,10 +1,4 @@
-"""Markdown to Notion blocks — the inverse of `cortex.tools.notion.blocks`.
-
-A deliberately small subset: headings, lists, to-dos, quotes, code fences,
-dividers, paragraphs, and inline bold, code and links. Anything else arrives as
-literal text rather than vanishing. The round trip is knowingly lossy — italic,
-strike and child indentation are emitted but not read back.
-"""
+"""Markdown to Notion blocks — the inverse of `cortex.tools.notion.blocks`."""
 
 from __future__ import annotations
 
@@ -108,11 +102,7 @@ class _Chunk:
 
 
 def text_spans(body: str) -> list[dict[str, Any]]:
-    """Convert inline markdown into Notion rich-text spans.
-
-    Only **bold**, `code` and [text](url) are recognized; anything else passes
-    through as literal characters, so the text still arrives just unstyled.
-    """
+    """Convert inline markdown into Notion rich-text spans."""
     spans: list[dict[str, Any]] = []
     for chunk in _split_inline(body):
         for part in _chunked(chunk.text, MAX_RICH_TEXT_CHARS):

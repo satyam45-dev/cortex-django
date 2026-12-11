@@ -1,10 +1,4 @@
-"""Rendering an embedding in pgvector's text form.
-
-Ports `internal/rag/vector.go`. Embeddings reach Postgres as text and are cast in
-SQL. The alternative is registering pgvector's binary codec on every connection
-the search might run on; one cast per row, on a path already dominated by an HTTP
-call to the embedding API, is not worth that wiring.
-"""
+"""Rendering an embedding in pgvector's text form."""
 
 from __future__ import annotations
 
@@ -18,11 +12,7 @@ _MAX_SIGNIFICANT_DIGITS = 9
 
 
 def format_vector(values: Sequence[float]) -> str:
-    """Emit `[v1,v2,…]` using the shortest decimal that round-trips a float32.
-
-    A 1536-dimension vector is sent once per chunk, and the difference between
-    shortest-form and a fixed precision is tens of kilobytes per document.
-    """
+    """Emit `[v1,v2,…]` using the shortest decimal that round-trips a float32."""
     return "[" + ",".join(_shortest(value) for value in values) + "]"
 
 
@@ -36,9 +26,7 @@ def _shortest(value: float) -> str:
 
 
 def _as_float32(value: float) -> float:
-    """Round to float32, which is what the column stores. A magnitude past the
-    float32 range saturates rather than raising — pgvector would reject it, and
-    an embedding never reaches it."""
+    """Round to float32, which is what the column stores."""
     try:
         return float(struct.unpack("<f", struct.pack("<f", value))[0])
     except OverflowError:

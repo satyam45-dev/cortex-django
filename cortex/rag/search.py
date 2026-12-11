@@ -1,11 +1,4 @@
-"""`search_knowledge_base` — semantic search over the indexed corpus.
-
-Ports `internal/rag/search.go`.
-
-The vector index finds the chunk and the relational half supplies the title, URL
-and metadata that make it citable — one query, possible only because the vectors
-live in the same Postgres as everything else.
-"""
+"""`search_knowledge_base` — semantic search over the indexed corpus."""
 
 from __future__ import annotations
 
@@ -178,9 +171,7 @@ class SearchKnowledgeBaseTool:
             return [dict(zip(columns, row, strict=True)) for row in cursor.fetchall()]
 
     def _index_empty(self, source: str) -> bool:
-        """A failed count returns False. Claiming the index is empty is a claim,
-        and one that stops the agent using the tool for the rest of the run — so
-        it is only made on a definite answer."""
+        """A failed count returns False."""
         from cortex.models import Document
 
         try:
@@ -203,12 +194,7 @@ def _bound_query(cursor: Any, deadline: float) -> None:
 
 
 def render_results(query: str, source: str, rows: list[dict[str, Any]]) -> str:
-    """One block per chunk, headed by the document it came from.
-
-    The similarity is shown because it is genuinely informative: a top hit at
-    0.31 means the query missed and the model should rephrase rather than build
-    on it.
-    """
+    """One block per chunk, headed by the document it came from."""
     scope = f" in {source}" if source else ""
     parts = [f'{len(rows)} indexed passages matched "{query}"{scope}.\n']
 
@@ -233,13 +219,7 @@ def _indent(text: str) -> str:
 
 
 def build_evidence(rows: list[dict[str, Any]]) -> tuple[EvidenceItem, ...]:
-    """One item per document, not per chunk.
-
-    Three passages from the same Notion page are one source; emitting three would
-    give the run three citation numbers pointing at the same URL. Rows arrive
-    distance-ordered, so the first occurrence is the highest-scoring one and its
-    chunk is the passage the answer will actually rest on.
-    """
+    """One item per document, not per chunk."""
     items: list[EvidenceItem] = []
     seen: set[tuple[str, str]] = set()
     for row in rows:

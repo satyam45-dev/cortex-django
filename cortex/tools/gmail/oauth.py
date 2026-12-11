@@ -1,9 +1,5 @@
-"""OAuth against Google: the credential file, the on-disk token cache, and the
-refreshing `TokenSource` the Gmail client authorizes every request with.
-
-The cached token holds a *refresh* token, which does not expire. It is a
-long-lived credential to a real mailbox, so it is written 0600, never logged,
-and never printed.
+"""OAuth against Google: the credential file, the on-disk token cache, and the refreshing
+`TokenSource` the Gmail client authorizes every request with.
 """
 
 from __future__ import annotations
@@ -210,11 +206,7 @@ def load_token(path: str | Path, fallback_json: str = "") -> Token:
 
 
 def save_token(path: str | Path, token: Token) -> None:
-    """Write the token 0600, through a fresh temporary file and a rename.
-
-    Creating with O_EXCL means the mode is never briefly wrong on an existing
-    file, and the rename means a crash mid-write cannot destroy the only copy.
-    """
+    """Write the token 0600, through a fresh temporary file and a rename."""
     location = Path(path)
     encoded = json.dumps(token.to_json(), indent=2) + "\n"
     directory = location.parent
@@ -240,12 +232,7 @@ def split_endpoint(endpoint: str) -> tuple[str, str]:
 
 
 class TokenSource:
-    """Hands out access tokens, refreshing and re-persisting as needed.
-
-    Lock-guarded: the agent may run several Gmail tool calls at once, and
-    without it each would independently notice the expiry and fire its own
-    refresh.
-    """
+    """Hands out access tokens, refreshing and re-persisting as needed."""
 
     def __init__(
         self,

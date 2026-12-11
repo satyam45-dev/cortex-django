@@ -1,9 +1,4 @@
-"""The citation pass: the pure validator, and the five ways it degrades.
-
-The governing property is that the pass can never fail the run. By the time it
-runs, a dozen paid calls have already produced a usable answer, so every failure
-path stores the uncited draft and records why.
-"""
+"""The citation pass: the pure validator, and the five ways it degrades."""
 
 from __future__ import annotations
 
