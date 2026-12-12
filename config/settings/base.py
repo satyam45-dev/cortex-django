@@ -128,7 +128,6 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", ["localhost", "127.0.0.1", "[::
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
-    "django.contrib.sessions",
     "cortex",
 ]
 
@@ -233,7 +232,9 @@ ADMIN_EMAILS = [e.lower() for e in env_list("ADMIN_EMAILS")]
 AUTH_API_TOKEN = env("AUTH_API_TOKEN")
 DEV_USER_EMAIL = env("DEV_USER_EMAIL", default="dev@cortex.local")
 
-SESSION_ENGINE = "django.contrib.sessions.backends.db"
+# The Go backend's sessions table and cookie, so sign-in survives a backend switch.
+SESSION_ENGINE = "cortex.auth.sessionstore"
+SESSION_COOKIE_NAME = "cortex_session"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", False)
 # Lax is never sent cross-site, so the session simply never arrives and

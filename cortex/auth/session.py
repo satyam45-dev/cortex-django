@@ -1,4 +1,4 @@
-"""Sign-in state, carried in Django's own sessions."""
+"""Sign-in state, through Django's session API."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ def login(request: HttpRequest, user_id: UUID) -> None:
     request.session.cycle_key()
     request.session[SESSION_USER_KEY] = str(user_id)
     request.session.set_expiry(settings.SESSION_COOKIE_AGE)
+    request.session.clear_expired()
 
 
 def logout(request: HttpRequest) -> None:

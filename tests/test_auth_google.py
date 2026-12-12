@@ -10,12 +10,14 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 import respx
+from django.conf import settings
 from django.test import Client
 from django.test.utils import override_settings
 
 from cortex import auth as oauth
 from cortex.auth import oidc as oidc_module
-from cortex.models import User
+from cortex.auth.sessionstore import hash_token
+from cortex.models import Session, User
 from tests import fakegoogle as google
 
 pytestmark = pytest.mark.django_db
@@ -270,15 +272,15 @@ def test_the_session_key_changes_across_login(anonymous_client: Client) -> None:
     """Session fixation: an id planted in the browser before sign-in must not be
     valid after it."""
     state, nonce = start_login(anonymous_client)
-    anonymous_client.session["planted"] = True
-    anonymous_client.session.save()
-    before = anonymous_client.session.session_key
+    planted = "p" * 43  # a well-formed token an attacker set in the victim's browser
+    anonymous_client.cookies[settings.SESSION_COOKIE_NAME] = planted
     mount(google.token_response(google.id_token(nonce=nonce)))
 
     anonymous_client.get(CALLBACK, {"state": state, "code": "c"})
 
-    assert before is not None
-    assert anonymous_client.session.session_key != before
+    issued = anonymous_client.cookies[settings.SESSION_COOKIE_NAME].value
+    assert issued and issued != planted
+    assert not Session.objects.filter(token_hash=hash_token(planted)).exists()
 
 
 @respx.mock
