@@ -8,10 +8,15 @@ from importlib import import_module
 from uuid import UUID
 
 import pytest
+from django.apps import apps
 from django.test import Client
 
 from cortex.auth import SESSION_USER_KEY
 from cortex.models import User
+
+# flush skips unmanaged tables, so shared rows would leak between tests.
+for _model in apps.get_app_config("cortex").get_models():
+    _model._meta.managed = True
 
 
 @pytest.fixture

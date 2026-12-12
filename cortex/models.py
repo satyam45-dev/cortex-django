@@ -1,12 +1,12 @@
-"""Database models. Table and column names match the reference implementation so
-one database can serve either backend."""
+"""Database models over the schema both backends share."""
 
 from __future__ import annotations
 
 import uuid
 
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
-from pgvector.django import HnswIndex, VectorField
+from pgvector.django import VectorField
 
 
 class User(models.Model):
@@ -20,14 +20,8 @@ class User(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        managed = False
         db_table = "users"
-        constraints = [
-            models.UniqueConstraint(
-                fields=["google_sub"],
-                condition=models.Q(google_sub__isnull=False),
-                name="users_google_sub_key",
-            )
-        ]
 
     def __str__(self) -> str:
         return self.email
@@ -43,10 +37,8 @@ class Conversation(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        managed = False
         db_table = "conversations"
-        indexes = [
-            models.Index(fields=["user", "-updated_at"], name="conversations_user_updated_idx")
-        ]
 
 
 class Message(models.Model):
@@ -68,16 +60,8 @@ class Message(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        managed = False
         db_table = "messages"
-        indexes = [
-            models.Index(fields=["conversation", "created_at"], name="messages_conv_created_idx")
-        ]
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(role__in=["user", "assistant"]),
-                name="messages_role_check",
-            )
-        ]
 
 
 class AgentRun(models.Model):
@@ -95,20 +79,13 @@ class AgentRun(models.Model):
     output_tokens = models.IntegerField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True)
+    # The sources chosen for this question; null means every source the
+    # workspace has. Read again on resume so a paused run keeps its tools.
+    sources = ArrayField(models.TextField(), null=True)
 
     class Meta:
+        managed = False
         db_table = "agent_runs"
-        indexes = [
-            models.Index(fields=["conversation", "-created_at"], name="agent_runs_conv_created_idx")
-        ]
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(
-                    status__in=["pending", "running", "awaiting_approval", "completed", "failed"]
-                ),
-                name="agent_runs_status_check",
-            )
-        ]
 
 
 class LLMCall(models.Model):
@@ -124,10 +101,8 @@ class LLMCall(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        managed = False
         db_table = "llm_calls"
-        indexes = [
-            models.Index(fields=["agent_run", "created_at"], name="llm_calls_run_created_idx")
-        ]
 
 
 class RunEvent(models.Model):
@@ -146,12 +121,8 @@ class RunEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        managed = False
         db_table = "run_events"
-        constraints = [
-            models.UniqueConstraint(
-                fields=["agent_run", "seq"], name="run_events_agent_run_id_seq_key"
-            )
-        ]
 
 
 class ToolCall(models.Model):
@@ -174,14 +145,8 @@ class ToolCall(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        managed = False
         db_table = "tool_calls"
-        indexes = [models.Index(fields=["agent_run", "seq"], name="tool_calls_run_seq_idx")]
-        constraints = [
-            models.UniqueConstraint(fields=["agent_run", "seq"], name="tool_calls_run_seq_key"),
-            models.CheckConstraint(
-                condition=models.Q(status__in=["ok", "error"]), name="tool_calls_status_check"
-            ),
-        ]
 
 
 class Evidence(models.Model):
@@ -205,15 +170,8 @@ class Evidence(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        managed = False
         db_table = "evidence"
-        # Two constraints, two jobs: (run, seq) is the citation number, and
-        # (run, source, external_id) stops one document getting two numbers.
-        constraints = [
-            models.UniqueConstraint(fields=["agent_run", "seq"], name="evidence_run_seq_key"),
-            models.UniqueConstraint(
-                fields=["agent_run", "source", "external_id"], name="evidence_run_external_key"
-            ),
-        ]
 
 
 class Citation(models.Model):
@@ -228,10 +186,8 @@ class Citation(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        managed = False
         db_table = "citations"
-        constraints = [
-            models.UniqueConstraint(fields=["agent_run", "marker"], name="citations_run_marker_key")
-        ]
 
 
 class Document(models.Model):
@@ -252,13 +208,8 @@ class Document(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        managed = False
         db_table = "documents"
-        indexes = [models.Index(fields=["source"], name="documents_source_idx")]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["source", "external_id"], name="documents_source_external_key"
-            )
-        ]
 
 
 class DocumentChunk(models.Model):
@@ -272,23 +223,8 @@ class DocumentChunk(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        managed = False
         db_table = "document_chunks"
-        constraints = [
-            models.UniqueConstraint(
-                fields=["document", "chunk_index"], name="document_chunks_doc_index_key"
-            )
-        ]
-        # HNSW, not ivfflat: ivfflat builds its lists from rows present at
-        # creation, and this index is created empty. Opclass must match `<=>`.
-        indexes = [
-            HnswIndex(
-                name="document_chunks_embedding_idx",
-                fields=["embedding"],
-                m=16,
-                ef_construction=64,
-                opclasses=["vector_cosine_ops"],
-            )
-        ]
 
 
 class IndexJob(models.Model):
@@ -317,13 +253,8 @@ class UserLLMKey(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        managed = False
         db_table = "user_llm_keys"
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(provider__in=["openai", "gemini"]),
-                name="user_llm_keys_provider_check",
-            )
-        ]
 
 
 class UserConnection(models.Model):
@@ -347,20 +278,8 @@ class UserConnection(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        managed = False
         db_table = "user_connections"
-        constraints = [
-            models.UniqueConstraint(
-                fields=["user", "source"], name="user_connections_user_source_key"
-            ),
-            models.CheckConstraint(
-                condition=models.Q(source__in=["jira", "notion", "gmail"]),
-                name="user_connections_source_check",
-            ),
-            models.CheckConstraint(
-                condition=models.Q(status__in=["active", "error"]),
-                name="user_connections_status_check",
-            ),
-        ]
 
 
 class AgentAction(models.Model):
@@ -405,38 +324,8 @@ class AgentAction(models.Model):
     )
 
     class Meta:
+        managed = False
         db_table = "agent_actions"
-        indexes = [
-            models.Index(fields=["agent_run", "status"], name="agent_actions_run_status_idx"),
-            models.Index(fields=["user", "-proposed_at"], name="agent_actions_user_time_idx"),
-            # Partial: pending is transient and the terminal rows it excludes
-            # become the bulk of the table over time.
-            models.Index(
-                fields=["proposed_at"],
-                condition=models.Q(status="pending"),
-                name="agent_actions_pending_idx",
-            ),
-        ]
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(source__in=["gmail", "jira", "notion"]),
-                name="agent_actions_source_check",
-            ),
-            models.CheckConstraint(
-                condition=models.Q(
-                    status__in=[
-                        "pending",
-                        "approved",
-                        "rejected",
-                        "executing",
-                        "executed",
-                        "failed",
-                        "expired",
-                    ]
-                ),
-                name="agent_actions_status_check",
-            ),
-        ]
 
 
 class EvalRun(models.Model):
@@ -449,4 +338,50 @@ class EvalRun(models.Model):
     metrics = models.JSONField()
 
     class Meta:
+        managed = False
         db_table = "eval_runs"
+
+
+class Session(models.Model):
+    """A sign-in."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, db_column="id")
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, db_column="user_id", related_name="sessions"
+    )
+    token_hash = models.BinaryField(unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    last_seen_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = False
+        db_table = "sessions"
+
+
+class UserPassword(models.Model):
+    """Kept off `users` so loading a user never loads a password hash with it."""
+
+    user = models.OneToOneField(
+        User, primary_key=True, on_delete=models.CASCADE, db_column="user_id"
+    )
+    hash = models.TextField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        managed = False
+        db_table = "user_passwords"
+
+
+class PasswordLink(models.Model):
+    """A mailed set-password link, keyed by the token's SHA-256. Keyed by email,
+    not user, because a new account has no user row until the link is used."""
+
+    token_hash = models.BinaryField(primary_key=True)
+    email = models.TextField()
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = False
+        db_table = "password_links"

@@ -1,8 +1,5 @@
-// Mirrors of the Go API's JSON shapes. Each type names the Go source it
-// mirrors; when a Go struct changes, this file is the other half of the edit.
-//
-// Go pointer fields marshal to `null`, hence the `| null` unions. Timestamps
-// are RFC 3339 strings.
+// Mirrors of the Go API's JSON shapes; each names its Go source. Go pointers
+// marshal to `null`; timestamps are RFC 3339 strings.
 
 // ---- REST responses ----
 
@@ -39,6 +36,8 @@ export interface Conversation {
   title: string | null;
   created_at: string;
   updated_at: string;
+  // The run still in progress (or awaiting approval) here.
+  active_run_id?: string;
 }
 
 // messageResponse (backend/internal/api/conversations.go)
@@ -75,29 +74,28 @@ export interface LLMKeyInfo {
 // sourceStatus
 export interface ConnectionSourceStatus {
   status: "connected" | "error" | "absent";
-  // Display facts captured at connect time (site URL, account name, mailbox
-  // address) — the API never returns credentials.
+  // Display facts captured at connect time; never credentials.
   identity?: Record<string, string>;
   updated_at?: string | null;
   last_error?: string;
-  // writes_enabled: this connection may propose writes. False by default and
-  // for every connection made before writes existed — a read connection never
-  // becomes a write connection without somebody asking.
+  // writes_enabled: may propose writes. Off by default.
   writes_enabled: boolean;
 }
 
 // connectionsResponse
 export interface ConnectionsInfo {
-  // "none" is a new account: nothing connected and the demo not asked for, so
-  // no run can start until the user connects a source or (where the deployment
-  // offers one) opts into the demo workspace.
+  // "none": nothing connected and no demo, so no run can start.
   mode: "demo" | "user" | "none";
   use_demo_workspace: boolean;
   sources: Record<SourceName, ConnectionSourceStatus>;
-  // Whether this deployment has a demo workspace at all. A deployment without
-  // one must not offer a mode it cannot enter.
+  // Whether this deployment has a demo workspace at all.
   demo_available: boolean;
   demo_sources?: SourceName[];
+  // Sources connected via OAuth button rather than a pasted token.
+  one_click?: Partial<Record<SourceName, boolean>>;
+  // Whether there is an indexed corpus. Differs from demo_available when the
+  // server has no embedding key. Gates the Sources view.
+  indexing_available: boolean;
 }
 
 // ---- Sources (backend/internal/api/documents.go) ----
@@ -221,16 +219,8 @@ export interface TraceCitation {
 
 // ---- Run events (backend/internal/agent/events.go) ----
 //
-// The event types the orchestrator writes, streamed over SSE as
-// `event: <type>` with the payload as `data:`. There is no answer_delta —
-// token-level streaming is a non-goal.
-//
-// The last six are the approval gate. A run that proposes a write emits
-// action_proposed for each one and then run_paused, which CLOSES the stream:
-// nothing further happens until a person decides, and that can take hours. The
-// decision reopens a fresh stream, which replays from the start (a new
-// EventSource cannot send Last-Event-ID) — harmless, because events are deduped
-// by seq.
+// Streamed over SSE as `event: <type>` / `data: <payload>`. run_paused closes
+// the stream; a decision reopens it, replaying from the start (deduped by seq).
 
 export type RunEventType =
   | "run_started"
@@ -256,7 +246,7 @@ export interface RunStartedPayload {
   max_iterations: number;
   system_prompt: string;
   tools: string[];
-  // Absent on runs recorded before per-user source connections existed.
+  // Absent on older runs.
   sources?: RunSources;
   history: EventMessage[];
 }
@@ -265,6 +255,8 @@ export interface RunStartedPayload {
 export interface RunSources {
   mode: "demo" | "user" | "";
   connected: string[];
+  // Set when the question was limited to `connected`.
+  chosen?: boolean;
 }
 
 // llmCallPayload
@@ -338,11 +330,7 @@ export interface RunFailedPayload {
   latency_ms: number;
 }
 
-// actionProposedPayload
-//
-// payload is the proposal verbatim, and the approval card renders it field by
-// field from here. Never summarized: approving a paraphrase of an email is not
-// approving the email.
+// actionProposedPayload. payload is the verbatim proposal, never summarized.
 export interface ActionProposedPayload {
   iteration: number;
   action_id: string;
@@ -371,11 +359,7 @@ export interface PausedAction {
   summary: string;
 }
 
-// actionDecidedPayload
-//
-// decided_by is a user id, and only the action's own owner can decide it — the
-// endpoints enforce that in SQL — so it always resolves to the run's owner. The
-// UI says "you" rather than rendering a UUID at somebody.
+// actionDecidedPayload. decided_by is always the run's owner, so the UI says "you".
 export interface ActionDecidedPayload {
   action_id: string;
   action: string;
@@ -431,11 +415,7 @@ export type ActionStatus =
   | "failed"
   | "expired";
 
-// AgentAction is one row of the audit trail, as GET /api/actions reports it.
-//
-// Both payloads are present in full: the approval card needs the proposal, and
-// the audit view shows it beside what was approved so a reader can see whether
-// a person changed it before saying yes.
+// AgentAction is one audit-trail row from GET /api/actions, with both payloads in full.
 export interface AgentAction {
   id: string;
   agent_run_id: string;
@@ -451,11 +431,9 @@ export interface AgentAction {
   decided_at?: string;
   executed_at?: string;
   decided_by?: string;
-  // edited: the approved payload differs from the proposal. Computed by the
-  // backend so the UI never has to diff two JSON documents.
+  // edited: approved payload differs from the proposal (computed server-side).
   edited: boolean;
-  // editable: still pending and not yet expired — the only state in which the
-  // approve and reject buttons do anything.
+  // editable: pending and not expired.
   editable: boolean;
 }
 
@@ -466,12 +444,9 @@ export interface ActionResult {
 }
 
 // ---- Write payload shapes (backend/internal/tools/*/writetools.go) ----
-//
-// One interface per action, so the approval card can render named fields
-// instead of a JSON blob. They are the proposed_payload of the matching action
-// name; anything unrecognized falls back to a formatted JSON view.
+// Unrecognized actions fall back to a JSON view.
 
-// gmail.send
+// gmail.send and gmail.draft
 export interface SendEmailPayload {
   from: string;
   to: string[];
@@ -494,7 +469,7 @@ export interface CreateIssuePayload {
   project_name?: string;
 }
 
-// jira.update_issue — only the fields present are changed.
+// jira.update_issue: only the fields present are changed.
 export interface UpdateIssuePayload {
   key: string;
   fields: {
@@ -503,10 +478,7 @@ export interface UpdateIssuePayload {
     due_date?: string;
     labels?: string[];
   };
-  // before: the current values of the fields being changed, read when the
-  // proposal was made. It turns "set the due date to October" into "move it
-  // from July to October" — the difference between a request a person can judge
-  // and one they can only accept on faith.
+  // before: current values of the changed fields, read at proposal time.
   before?: Record<string, string>;
 }
 
@@ -572,8 +544,7 @@ export interface EventCitation {
   claim: string;
 }
 
-// One event as received over the SSE stream, tagged with its type and seq
-// (the SSE `id:` field) by the client.
+// One SSE event, tagged with its type and seq (the SSE `id:`).
 export interface RunEvent {
   seq: number;
   type: RunEventType;

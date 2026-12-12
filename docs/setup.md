@@ -47,6 +47,20 @@ rather than one per restart — first-run setup should not be a guessing loop.
 make migrate
 ```
 
+This backend shares its database schema with the Go backend. The shared tables
+are created by the SQL files in `db/migrations/`, which are copies of the Go
+backend's goose migrations. `make migrate` applies them and records them in
+goose's own `goose_db_version` table, so a database migrated here is one the Go
+backend (or the `goose` CLI) sees as up to date, and the reverse. Only
+Django-only tables (`index_jobs` and Django's own) come from Django migrations.
+
+When the Go backend adds a migration, copy the file into `db/migrations/`.
+`tests/test_shared_schema.py` fails until the copies match and the models
+describe the new schema.
+
+A database created before this change was built from Django's own migrations.
+Drop it and run `make migrate` again.
+
 ## 4. Run
 
 Three processes, in three terminals:

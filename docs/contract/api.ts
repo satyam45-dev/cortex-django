@@ -1,6 +1,6 @@
-// Typed client for the Go API. One tiny wrapper over fetch: every endpoint is
-// JSON in/out, errors come back as {"error": "..."} with a non-2xx status.
+// Typed client for the Go API: JSON in/out, errors as {"error": "..."}.
 
+import { isPublicPath } from "./publicPaths";
 import type {
   AgentAction,
   ChatResponse,
@@ -19,15 +19,11 @@ import type {
   Trace,
 } from "./types";
 
-// Trailing slash trimmed so callers can write `${API_URL}/api/...` regardless
-// of how the env var was typed.
 export const API_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080"
 ).replace(/\/+$/, "");
 
-// ApiRequestError carries the server's error message and the HTTP status, so
-// UI code can tell "run not found" from "the backend is down". For 429s,
-// retryAfterSeconds carries the server's cooldown (the refresh countdown).
+// ApiRequestError carries the server's message and status; retryAfterSeconds is set on 429s.
 export class ApiRequestError extends Error {
   readonly status: number;
   readonly retryAfterSeconds: number | null;
@@ -44,11 +40,8 @@ export class ApiRequestError extends Error {
   }
 }
 
-// Cross-cutting auth routing, handled once here rather than at every call
-// site: a 401 anywhere means "signed out", a 409 llm_key_required means "go add
-// a key", and a 409 no_sources_connected means "go connect something".
-// Injectable so tests can observe the routing without a browser; the defaults
-// are hard navigations, which also reset all app state.
+// Central auth routing: 401 -> login, 409 llm_key_required / no_sources_connected
+// -> setup. Injectable for tests; defaults are hard navigations.
 export type AuthRouting = {
   onUnauthorized: () => void;
   onLLMKeyRequired: () => void;
@@ -57,7 +50,7 @@ export type AuthRouting = {
 
 let routing: AuthRouting = {
   onUnauthorized: () => {
-    if (typeof window !== "undefined" && window.location.pathname !== "/login")
+    if (typeof window !== "undefined" && !isPublicPath(window.location.pathname))
       window.location.assign("/login");
   },
   onLLMKeyRequired: () => {
@@ -70,23 +63,25 @@ let routing: AuthRouting = {
   },
 };
 
-// setAuthRouting replaces the routing handlers, returning the previous ones
-// (tests restore them).
+// setAuthRouting replaces the routing handlers and returns the previous ones.
 export function setAuthRouting(next: AuthRouting): AuthRouting {
   const prev = routing;
   routing = next;
   return prev;
 }
 
-// Paths whose 401 must NOT bounce to /login: /api/auth/me returning 401 is the
-// normal signed-out probe the login page itself makes.
-const authProbePaths = new Set(["/api/auth/me"]);
+// Paths whose 401 is expected (signed-out probe, wrong password), not a lost session.
+const authProbePaths = new Set([
+  "/api/auth/me",
+  "/api/auth/password/login",
+  "/api/auth/password/link",
+  "/api/auth/password/set",
+]);
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    // credentials:"include" on every call — the session is a cookie on the
-    // API origin, which a cross-origin fetch omits by default.
+    // The session cookie lives on the API origin, so send it cross-origin.
     res = await fetch(`${API_URL}${path}`, { credentials: "include", ...init });
   } catch {
     throw new ApiRequestError(0, "cannot reach the API server");
@@ -114,8 +109,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (res.status === 409 && message === "no_sources_connected") {
       routing.onNoSourcesConnected();
     }
-    // Still thrown after routing, so in-flight callers settle instead of
-    // hanging while the navigation happens.
+    // Still throw so in-flight callers settle during navigation.
     throw new ApiRequestError(res.status, message, retryAfterSeconds);
   }
   if (res.status === 204) {
@@ -124,71 +118,92 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-// POST /api/chat — records the question and queues an agent run.
+// POST /api/chat: queues an agent run. Omitting sources searches all of them.
 export function sendChat(
   message: string,
   conversationId?: string,
+  sources?: SourceName[],
 ): Promise<ChatResponse> {
   return request<ChatResponse>("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(
-      conversationId
-        ? { conversation_id: conversationId, message }
-        : { message },
-    ),
+    body: JSON.stringify({
+      ...(conversationId && { conversation_id: conversationId }),
+      message,
+      ...(sources && { sources }),
+    }),
   });
 }
 
-// GET /api/runs/{id} — run status + answer.
+// GET /api/runs/{id}
 export function getRun(runId: string): Promise<RunResponse> {
   return request<RunResponse>(`/api/runs/${runId}`);
 }
 
-// GET /api/runs/{id}/trace — the full record of what a run did.
+// GET /api/runs/{id}/trace
 export function getTrace(runId: string): Promise<Trace> {
   return request<Trace>(`/api/runs/${runId}/trace`);
 }
 
-// GET /api/conversations — the user's conversations, newest-updated first.
+// GET /api/conversations, newest-updated first.
 export function listConversations(): Promise<Conversation[]> {
   return request<Conversation[]>("/api/conversations");
 }
 
-// GET /api/conversations/{id}/messages — one conversation's thread in order.
+// GET /api/conversations/{id}/messages
 export function listMessages(conversationId: string): Promise<Message[]> {
   return request<Message[]>(`/api/conversations/${conversationId}/messages`);
 }
 
-// URL of the SSE stream for a run; the consumer opens it with EventSource
-// (withCredentials — the session cookie is the stream's auth).
+// SSE stream URL; open with EventSource withCredentials (cookie auth).
 export function runEventsUrl(runId: string): string {
   return `${API_URL}/api/runs/${runId}/events`;
 }
 
-// GET /api/auth/me — the signed-in identity, or a 401 for the login redirect.
+// GET /api/auth/me
 export function getMe(): Promise<Me> {
   return request<Me>("/api/auth/me");
 }
 
-// POST /api/auth/logout — revokes the session server-side.
+// POST /api/auth/logout
 export function logout(): Promise<void> {
   return request<void>("/api/auth/logout", { method: "POST" });
 }
 
-// URL the "Continue with Google" button navigates to (a top-level redirect,
-// not a fetch — the whole point is leaving for Google's consent screen).
+// Top-level navigation target for "Continue with Google".
 export function googleLoginUrl(): string {
   return `${API_URL}/api/auth/google/login`;
 }
 
-// GET /api/settings/llm-key — provider + last4 of the stored key; 404 if none.
+function postAuth(path: string, body: object): Promise<void> {
+  return request<void>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+// Signs in with an email and password; the session cookie comes back set.
+export function passwordLogin(email: string, password: string): Promise<void> {
+  return postAuth("/api/auth/password/login", { email, password });
+}
+
+// Mails a one-hour set-password link (new account or reset).
+export function requestPasswordLink(email: string): Promise<void> {
+  return postAuth("/api/auth/password/link", { email });
+}
+
+// Spends a mailed link: sets the password and signs in.
+export function setPassword(token: string, password: string): Promise<void> {
+  return postAuth("/api/auth/password/set", { token, password });
+}
+
+// GET /api/settings/llm-key; 404 if none.
 export function getLLMKey(): Promise<LLMKeyInfo> {
   return request<LLMKeyInfo>("/api/settings/llm-key");
 }
 
-// PUT /api/settings/llm-key — validates the key live, then stores it. A 422
-// carries the provider's reason.
+// PUT /api/settings/llm-key: validated live; 422 carries the provider's reason.
 export function putLLMKey(provider: string, key: string): Promise<LLMKeyInfo> {
   return request<LLMKeyInfo>("/api/settings/llm-key", {
     method: "PUT",
@@ -197,19 +212,17 @@ export function putLLMKey(provider: string, key: string): Promise<LLMKeyInfo> {
   });
 }
 
-// DELETE /api/settings/llm-key — removes the stored key.
+// DELETE /api/settings/llm-key
 export function deleteLLMKey(): Promise<void> {
   return request<void>("/api/settings/llm-key", { method: "DELETE" });
 }
 
-// GET /api/connections — mode, demo toggle, and per-source connection status.
+// GET /api/connections
 export function getConnections(): Promise<ConnectionsInfo> {
   return request<ConnectionsInfo>("/api/connections");
 }
 
-// PUT /api/connections/jira — validates the pasted token live against the
-// user's own Jira site, then stores it encrypted. A 422 carries Atlassian's
-// reason.
+// PUT /api/connections/jira: validated live; 422 carries Atlassian's reason.
 export function putJiraConnection(
   baseUrl: string,
   email: string,
@@ -222,8 +235,7 @@ export function putJiraConnection(
   });
 }
 
-// PUT /api/connections/notion — validates the pasted integration token live,
-// then stores it encrypted. A 422 carries Notion's reason.
+// PUT /api/connections/notion: validated live; 422 carries Notion's reason.
 export function putNotionConnection(
   token: string,
 ): Promise<ConnectionSourceStatus> {
@@ -234,13 +246,12 @@ export function putNotionConnection(
   });
 }
 
-// DELETE /api/connections/{source} — disconnects one source.
+// DELETE /api/connections/{source}
 export function deleteConnection(source: SourceName): Promise<void> {
   return request<void>(`/api/connections/${source}`, { method: "DELETE" });
 }
 
-// PUT /api/connections/mode — flips the "Use demo workspace" toggle; returns
-// the fresh overview.
+// PUT /api/connections/mode: toggles the demo workspace.
 export function putConnectionsMode(
   useDemoWorkspace: boolean,
 ): Promise<ConnectionsInfo> {
@@ -251,24 +262,20 @@ export function putConnectionsMode(
   });
 }
 
-// URL the "Connect Gmail" button navigates to (a top-level redirect, like
-// googleLoginUrl — the flow goes through Google's consent screen and comes
-// back to /connections).
-//
-// withWrites asks for the send permission as well, and it is a top-level
-// navigation for a reason worth stating: sending mail as somebody needs a fresh
-// consent screen from Google, in which they see the permission named. It cannot
-// be granted by a background request, and should not be.
+// Top-level navigation target for "Connect Gmail". withWrites adds the send
+// scope, which needs Google's consent screen.
 export function gmailConnectUrl(withWrites = false): string {
   const qs = withWrites ? "?writes=1" : "";
   return `${API_URL}/api/connections/gmail/connect${qs}`;
 }
 
-// PUT /api/connections/{source}/writes — turns writes on or off for one source;
-// returns the fresh overview.
-//
-// Gmail is the exception: enabling it needs the consent screen, so the backend
-// answers 409 and the UI sends the user to gmailConnectUrl(true) instead.
+// oauthConnectUrl starts the Jira/Notion OAuth flow, returning to /connections.
+export function oauthConnectUrl(source: "jira" | "notion"): string {
+  return `${API_URL}/api/connections/${source}/connect`;
+}
+
+// PUT /api/connections/{source}/writes. Enabling Gmail answers 409: use
+// gmailConnectUrl(true) instead.
 export function putConnectionWrites(
   source: SourceName,
   enabled: boolean,
@@ -280,7 +287,7 @@ export function putConnectionWrites(
   });
 }
 
-// GET /api/actions — the write audit trail, newest first.
+// GET /api/actions, newest first.
 export function listActions(limit?: number): Promise<AgentAction[]> {
   const qs = limit === undefined ? "" : `?limit=${limit}`;
   return request<{ actions: AgentAction[] }>(`/api/actions${qs}`).then(
@@ -288,12 +295,8 @@ export function listActions(limit?: number): Promise<AgentAction[]> {
   );
 }
 
-// POST /api/actions/{id}/approve — approves a proposal, optionally with an
-// edited payload.
-//
-// finalPayload is what executes. Omitted means "exactly what was proposed",
-// which must not require the client to echo the payload back — a round trip
-// through a JSON serializer is how a payload gets subtly changed by accident.
+// POST /api/actions/{id}/approve. Omit finalPayload to execute the proposal
+// unchanged, avoiding a lossy JSON round trip.
 export function approveAction(
   id: string,
   finalPayload?: unknown,
@@ -307,8 +310,7 @@ export function approveAction(
   });
 }
 
-// POST /api/actions/{id}/reject — declines a proposal. The reason is required:
-// it is the only thing the agent has to work with when it resumes.
+// POST /api/actions/{id}/reject. The reason is what the agent sees on resume.
 export function rejectAction(id: string, reason: string): Promise<AgentAction> {
   return request<AgentAction>(`/api/actions/${id}/reject`, {
     method: "POST",
@@ -317,7 +319,7 @@ export function rejectAction(id: string, reason: string): Promise<AgentAction> {
   });
 }
 
-// GET /api/documents — the Sources listing with counts and freshness stamps.
+// GET /api/documents
 export function listDocuments(
   query: DocumentsQuery = {},
 ): Promise<DocumentsResponse> {
@@ -330,13 +332,12 @@ export function listDocuments(
   return request<DocumentsResponse>(`/api/documents${qs ? `?${qs}` : ""}`);
 }
 
-// GET /api/documents/{id} — one document in full.
+// GET /api/documents/{id}
 export function getDocument(id: string): Promise<DocumentDetail> {
   return request<DocumentDetail>(`/api/documents/${id}`);
 }
 
-// POST /api/documents/refresh — queues a reindex; a 429's retryAfterSeconds
-// drives the cooldown countdown.
+// POST /api/documents/refresh; a 429 carries retryAfterSeconds.
 export function refreshDocuments(): Promise<RefreshResponse> {
   return request<RefreshResponse>("/api/documents/refresh", {
     method: "POST",
