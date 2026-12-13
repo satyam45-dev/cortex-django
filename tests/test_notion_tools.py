@@ -131,7 +131,7 @@ def test_the_tool_set_is_exactly_the_two_read_tools() -> None:
 def test_both_tools_satisfy_the_tool_protocol_and_declare_their_arguments() -> None:
     tools = tools_for(FakeNotion())
     assert all(isinstance(tool, Tool) for tool in tools.values())
-    assert tools["notion_search"].schema["required"] == ["query"]
+    assert "required" not in tools["notion_search"].schema  # empty lists every page
     assert tools["notion_search"].schema["properties"]["max_results"]["maximum"] == 25
     assert tools["notion_get_page"].schema["required"] == ["page_id"]
 

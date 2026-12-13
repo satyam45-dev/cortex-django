@@ -10,6 +10,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 from urllib.parse import quote
 
@@ -102,6 +103,8 @@ class Page:
     last_edited_time: str = ""
     in_trash: bool = False
     title: str = ""
+    # "- name: value" lines for a database row's non-title properties.
+    properties_markdown: str = ""
 
     @property
     def display_title(self) -> str:
@@ -118,7 +121,70 @@ class Page:
             last_edited_time=as_text(raw.get("last_edited_time")),
             in_trash=bool(raw.get("in_trash")),
             title=_title_of(properties if isinstance(properties, Mapping) else {}),
+            properties_markdown=_properties_markdown(
+                properties if isinstance(properties, Mapping) else {}
+            ),
         )
+
+
+def _properties_markdown(properties: Mapping[str, Any]) -> str:
+    """A database row usually keeps its whole record in properties (a people list or tracker
+    leaves the body empty), so the common types are read.
+    """
+    lines = []
+    for name in sorted(properties):
+        prop = properties[name]
+        if not isinstance(prop, Mapping) or prop.get("type") == "title":
+            continue
+        text = _property_text(prop)
+        if text:
+            lines.append(f"- {name}: {text}\n")
+    return "".join(lines)
+
+
+def _property_text(prop: Mapping[str, Any]) -> str:
+    """One property as one line, or "" when empty or not worth the tokens
+    (relations and rollups are ids, files are links)."""
+    kind = prop.get("type")
+    value = prop.get(kind) if isinstance(kind, str) else None
+    if kind == "rich_text":
+        return flatten_plain([RichText.from_json(s) for s in value or [] if isinstance(s, Mapping)])
+    if kind == "number":
+        return _number(value)
+    if kind in ("select", "status"):
+        return as_text(value.get("name")) if isinstance(value, Mapping) else ""
+    if kind in ("multi_select", "people"):
+        names = [as_text(v.get("name")) for v in value or [] if isinstance(v, Mapping)]
+        return ", ".join(n for n in names if n)
+    if kind == "date" and isinstance(value, Mapping):
+        start, end = as_text(value.get("start")), as_text(value.get("end"))
+        return f"{start} → {end}" if end else start
+    if kind in ("email", "phone_number", "url"):
+        return as_text(value)
+    if kind == "checkbox":
+        return _boolean(value)
+    if kind == "formula" and isinstance(value, Mapping):
+        inner = value.get("type")
+        if inner == "string":
+            return as_text(value.get("string"))
+        if inner == "number":
+            return _number(value.get("number"))
+        if inner == "boolean":
+            return _boolean(value.get("boolean"))
+    return ""
+
+
+def _number(value: Any) -> str:
+    """Plain decimal, shortest form, as Go's FormatFloat(f, 'f', -1) writes it."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return ""
+    if isinstance(value, int) or value.is_integer():
+        return str(int(value))
+    return format(Decimal(repr(value)), "f")
+
+
+def _boolean(value: Any) -> str:
+    return ("true" if value else "false") if isinstance(value, bool) else ""
 
 
 def _title_of(properties: Mapping[str, Any]) -> str:

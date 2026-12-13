@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 
 import pytest
@@ -115,3 +116,65 @@ def test_oauth_redirects_go_through_the_proxy_when_one_fronts_the_api() -> None:
 def test_without_a_proxy_redirects_use_the_public_url() -> None:
     with override_settings(API_PUBLIC_URL="https://api.example", API_BROWSER_URL=""):
         assert auth.login_redirect_uri() == "https://api.example/api/auth/google/callback"
+
+
+# ------------------------------------------------------ tool definitions --
+
+
+def test_every_tool_definition_matches_the_go_backends_word_for_word() -> None:
+    """Descriptions and schemas are prompt text; drift changes model behaviour
+    between backends. Golden dumped from the Go tool constructors."""
+    from pathlib import Path
+
+    from cortex.tools.gmail import tools as gt
+    from cortex.tools.gmail import writetools as gw
+    from cortex.tools.jira import tools as jt
+    from cortex.tools.jira import writetools as jw
+    from cortex.tools.notion import tools as nt
+    from cortex.tools.notion import writetools as nw
+
+    ours = [
+        *jt.new_tools(None),  # type: ignore[arg-type]
+        *nt.new_tools(None),  # type: ignore[arg-type]
+        *gt.new_tools(None),  # type: ignore[arg-type]
+        *jw.new_write_tools(None),  # type: ignore[arg-type]
+        *nw.new_write_tools(None),  # type: ignore[arg-type]
+        *gw.new_write_tools(None, gw.WriteConfig(sender="me@example.com")),  # type: ignore[arg-type]
+    ]
+    golden = json.loads((Path(__file__).parent / "golden" / "go_tools.json").read_text())
+    assert [
+        {"name": t.name, "description": t.description, "schema": t.schema} for t in ours
+    ] == golden
+
+
+def test_a_database_rows_properties_are_listed_sorted_and_typed() -> None:
+    from cortex.tools.notion.client import Page
+
+    page = Page.from_json(
+        {
+            "id": "p",
+            "properties": {
+                "Name": {"type": "title", "title": [{"plain_text": "Ada"}]},
+                "Role": {"type": "select", "select": {"name": "Engineer"}},
+                "Age": {"type": "number", "number": 36.5},
+                "Team": {"type": "multi_select", "multi_select": [{"name": "A"}, {"name": "B"}]},
+                "When": {"type": "date", "date": {"start": "2026-01-01", "end": "2026-02-01"}},
+                "Active": {"type": "checkbox", "checkbox": False},
+                "Score": {"type": "formula", "formula": {"type": "number", "number": 3.0}},
+                "Empty": {"type": "rich_text", "rich_text": []},
+                "Link": {"type": "relation", "relation": [{"id": "x"}]},
+            },
+        }
+    )
+    assert page.title == "Ada"
+    assert page.properties_markdown == (
+        "- Active: false\n- Age: 36.5\n- Role: Engineer\n- Score: 3\n"
+        "- Team: A, B\n- When: 2026-01-01 → 2026-02-01\n"
+    )
+
+
+def test_gmail_connect_opens_on_the_signed_in_account(api_client: Client, user: User) -> None:
+    from urllib.parse import parse_qs, urlparse
+
+    response = api_client.get("/api/connections/gmail/connect")
+    assert parse_qs(urlparse(response["Location"]).query)["login_hint"] == [user.email]

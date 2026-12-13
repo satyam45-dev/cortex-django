@@ -222,7 +222,7 @@ def get_message_tool(handler: Any, **kwargs: Any) -> Any:
 def test_the_factory_returns_the_two_read_tools() -> None:
     tools = new_tools(client_for(Mailbox()))
     assert [tool.name for tool in tools] == ["gmail_search", "gmail_get_message"]
-    assert tools[0].schema["required"] == ["query"]
+    assert "required" not in tools[0].schema  # an empty query means in:inbox
     assert tools[0].schema["properties"]["max_results"]["maximum"] == MAX_SEARCH_RESULTS
     assert tools[1].schema["required"] == ["message_id"]
     assert "WRITING THE QUERY" in tools[0].description
@@ -303,8 +303,6 @@ def test_an_empty_search_returns_no_evidence_and_the_query_guidance() -> None:
 
 def test_search_arguments_are_parsed_defensively() -> None:
     tool = search_tool(Mailbox(ids=[]))
-    with pytest.raises(InvalidArgumentError):
-        tool.execute('{"query": "   "}')
     with pytest.raises(InvalidArgumentError):
         tool.execute("not json")
     with pytest.raises(InvalidArgumentError):
@@ -477,3 +475,10 @@ def test_a_refreshed_token_authorizes_the_gmail_request(tmp_path: Path) -> None:
 
     client.get_message("18f2a3b4", "full")
     assert mailbox.requests[0].headers["Authorization"] == "Bearer fresh"
+
+
+def test_an_empty_query_lists_the_newest_inbox_mail() -> None:
+    """ "Summarize my last 5 emails" has nothing to search for."""
+    mailbox = Mailbox(ids=[])
+    search_tool(mailbox).execute('{"query": "   "}')
+    assert "in:inbox" in mailbox.list_requests()[0].url.params["q"]

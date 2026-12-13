@@ -36,6 +36,7 @@ MAX_STATE_PARTS = 3
 @api.get("/connections/gmail/connect", url_name="gmail_connect")
 def gmail_connect(request: HttpRequest) -> HttpResponse:
     """Send the browser to Google's consent screen."""
+    user = current_user(request)
     state = oauth.random_state()
     pkce = oauth.new_pkce()
 
@@ -47,12 +48,17 @@ def gmail_connect(request: HttpRequest) -> HttpResponse:
         # send alone yields a token that can send mail but no longer read it.
         scopes = [SCOPE_READONLY, SCOPE_SEND]
 
+    extra = {"access_type": "offline", "prompt": "consent"}
+    # Open Google on the signed-in account so the usual mailbox is one click;
+    # only a hint, the stored identity is whatever mailbox they pick.
+    if user.email:
+        extra["login_hint"] = user.email
     url = oauth.google_client().auth_code_url(
         redirect_uri=oauth.connect_redirect_uri(),
         state=state,
         scopes=scopes,
         pkce=pkce,
-        extra={"access_type": "offline", "prompt": "consent"},
+        extra=extra,
     )
     response = HttpResponseRedirect(url)
     oauth.set_auth_cookie(

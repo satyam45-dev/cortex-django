@@ -35,7 +35,14 @@ SEARCH_DESCRIPTION = (
     "after:/before: as YYYY/MM/DD, has:attachment) are for narrowing a search that returns too "
     "much, not for the first attempt — an operator-heavy first query is the most common way to "
     "get zero results from a mailbox that contains the answer. If a query with operators "
-    "returns nothing, retry with a single bare keyword before concluding anything.\n"
+    "returns nothing, retry with a single bare keyword before concluding anything. That caution "
+    "is about operators you invent; an operator that expresses what the user asked for belongs "
+    "in the first query.\n"
+    "WHAT THE SYNTAX CAN SAY: results come newest first. in:inbox / in:sent pick a folder (alone, "
+    "with max_results, they list the latest mail); is:unread, is:starred, has:attachment; "
+    "newer_than:2d / older_than:1m for relative time; after:/before: as YYYY/MM/DD for exact "
+    "dates; from:/to: match a display name as well as an address; subject:; OR and -word. An "
+    "empty query means in:inbox.\n"
     "Returns one compact line per message; call gmail_get_message for the full text. One "
     "message is rarely the whole story — a cause and the decision it led to are usually "
     "separate messages, days apart."
@@ -142,7 +149,10 @@ class GmailSearchTool:
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "A Gmail search query, e.g. subject:refunds after:2026/05/01",
+                    "description": (
+                        "A Gmail search query, e.g. subject:refunds after:2026/05/01. "
+                        "Use in:inbox to list the newest mail."
+                    ),
                 },
                 "max_results": {
                     "type": "integer",
@@ -151,16 +161,15 @@ class GmailSearchTool:
                     "maximum": MAX_SEARCH_RESULTS,
                 },
             },
-            "required": ["query"],
         }
 
     def execute(self, args: str) -> ToolResult:
         parsed = _load_args(args)
         query = _string_arg(parsed, "query")
         if not query:
-            # Schema validation cannot express minLength, and an empty query
-            # would return the whole mailbox newest-first.
-            raise InvalidArgumentError("query must not be empty")
+            # "Summarize my last 5 emails" has nothing to search for; read it as
+            # the newest inbox mail. max_results still bounds it.
+            query = "in:inbox"
         limit = _int_arg(parsed, "max_results")
         if limit <= 0:
             limit = DEFAULT_SEARCH_RESULTS

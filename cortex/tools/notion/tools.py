@@ -28,7 +28,8 @@ SEARCH_DESCRIPTION = (
     "including the names of vendors, partners, and people that tickets refer to only "
     "obliquely. Matches on page TITLE only, not body text, so search broad terms "
     '("Atlas plan", "retro") and then read the page. Returns page id, title, last edited '
-    "date, and URL. Call notion_get_page with an id to read the contents."
+    "date, and URL, most recently edited first; an empty query lists every page this "
+    "integration can see. Call notion_get_page with an id to read the contents."
 )
 
 # A title-only search coming back empty is a statement about titles and sharing,
@@ -107,7 +108,6 @@ class NotionSearchTool:
                     "maximum": MAX_SEARCH_RESULTS,
                 },
             },
-            "required": ["query"],
         }
 
     def execute(self, args: str) -> ToolResult:
@@ -186,7 +186,11 @@ class NotionGetPageTool:
             extra={"page_id": page_id, "blocks": len(blocks), "truncated": truncated},
         )
 
-        markdown = blocks_to_markdown(blocks) or "(this page has no readable text content)"
+        markdown = blocks_to_markdown(blocks)
+        # A database row keeps its record in properties; put them first.
+        if page.properties_markdown:
+            markdown = ("Properties:\n" + page.properties_markdown + "\n" + markdown).strip()
+        markdown = markdown or "(this page has no readable text content)"
         content = (
             f"# {page.display_title}\n"
             f"(Notion page {page.id}, last edited {format_date(page.last_edited_time)})\n\n"
