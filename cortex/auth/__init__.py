@@ -52,12 +52,18 @@ def api_origin() -> str:
     return str(settings.API_PUBLIC_URL) or f"http://localhost:{settings.PORT}"
 
 
+def browser_origin() -> str:
+    """Where browsers reach this API, and so where OAuth providers send them
+    back: the proxy in front of it when there is one."""
+    return str(settings.API_BROWSER_URL) or api_origin()
+
+
 def login_redirect_uri() -> str:
-    return api_origin() + LOGIN_CALLBACK_PATH
+    return browser_origin() + LOGIN_CALLBACK_PATH
 
 
 def connect_redirect_uri() -> str:
-    return api_origin() + CONNECT_CALLBACK_PATH
+    return browser_origin() + CONNECT_CALLBACK_PATH
 
 
 def google_client() -> OAuthClient:

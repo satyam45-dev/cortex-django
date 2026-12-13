@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from django.conf import settings
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 
 # Never granted, even from the allowed origin: there is no admin UI, so a
 # passing preflight would only let any dev server queue paid crawls.
@@ -35,6 +35,16 @@ class CorsMiddleware:
 
         # Empty FRONTEND_ORIGIN must mean "no CORS", not "match a missing Origin".
         granted = bool(allowed) and origin == allowed and path not in EXEMPT_PATHS
+
+        # Browsers always send Origin on cross-site writes; refusing them blocks CSRF
+        # with a SameSite=None cookie. No Origin means not a browser; auth decides.
+        if (
+            allowed
+            and request.method not in ("GET", "HEAD", "OPTIONS")
+            and origin
+            and origin != allowed
+        ):
+            return JsonResponse({"error": "cross-origin request refused"}, status=403)
 
         if request.method == "OPTIONS":
             # 204 without allow headers is how a preflight is refused: the browser

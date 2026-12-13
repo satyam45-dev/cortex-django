@@ -224,6 +224,9 @@ FRONTEND_ORIGIN = env("FRONTEND_ORIGIN", default="http://localhost:3000")
 # it, and they must match what is registered on the OAuth client exactly.
 PORT = env("PORT", default="8000")
 API_PUBLIC_URL = env("API_PUBLIC_URL").rstrip("/")
+# Where browsers reach this API when a proxy fronts it (the frontend's /api
+# rewrite, which keeps auth cookies first-party). OAuth redirect URIs use it.
+API_BROWSER_URL = env("API_BROWSER_URL", default="").rstrip("/")
 
 GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID")
 GOOGLE_OAUTH_CLIENT_SECRET = env("GOOGLE_OAUTH_CLIENT_SECRET")

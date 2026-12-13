@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 import httpx
+from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from ninja import Schema
 
@@ -29,6 +30,7 @@ from cortex.connections import (
     validate_jira_base_url,
 )
 from cortex.connections.service import STATUS_ERROR
+from cortex.rag.factory import demo_source_names
 from cortex.tools.jira import JiraAPIError, JiraClient
 from cortex.tools.notion import NotionAPIError, NotionClient
 
@@ -73,6 +75,11 @@ class ConnectionsInfo(Schema):
     # not advertise a mode it cannot enter.
     demo_available: bool
     demo_sources: list[str] | None = None
+    # Whether an indexed corpus exists: it needs the server's own embedding key,
+    # so it can differ from demo_available. Gates the Sources view.
+    indexing_available: bool
+    # Sources connectable by a button rather than a pasted token.
+    one_click: dict[str, bool]
 
 
 @api.get("/connections", response={200: ConnectionsInfo}, exclude_none=True, url_name="connections")
@@ -227,6 +234,8 @@ def connections_overview(
         sources={name: sources[name] for name in SOURCES},
         demo_available=available,
         demo_sources=service.demo_sources() if available else None,
+        indexing_available=bool(settings.OPENAI_API_KEY) and bool(demo_source_names()),
+        one_click={SOURCE_JIRA: False, SOURCE_NOTION: False, SOURCE_GMAIL: True},
     )
 
 
