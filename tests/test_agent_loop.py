@@ -138,7 +138,7 @@ def test_run_started_records_the_prompt_the_tools_and_the_sources(user: User) ->
     assert started["query"] == "what moved?"
     assert started["tools"] == ["a_tool", "b_tool"]
     assert started["max_iterations"] == 12
-    assert started["system_prompt"].startswith("You are Cortex")
+    assert started["system_prompt"].startswith("You are Crossread")
     # Always a JSON array, never null.
     assert started["sources"] == {"mode": "demo", "connected": []}
     assert started["history"] == [{"role": "user", "content": "what moved?"}]

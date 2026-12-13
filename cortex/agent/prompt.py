@@ -15,10 +15,12 @@ class Sources:
 
     mode: str = MODE_DEMO
     connected: tuple[str, ...] = field(default_factory=tuple)
+    # Set when the question was limited to a subset; connected then lists what was kept.
+    chosen: bool = False
 
 
 # The persona and the investigation method, items 1-3.
-PROMPT_HEAD = """You are Cortex, an investigative analyst for an engineering organization.
+PROMPT_HEAD = """You are Crossread, an investigative analyst for an engineering organization.
 
 You answer questions about live project data by investigating it with tools, not by guessing.
 
@@ -286,10 +288,39 @@ SYSTEM_PROMPT = (
 
 SOURCE_GUIDES = {"jira": GUIDE_JIRA, "notion": GUIDE_NOTION, "gmail": GUIDE_GMAIL}
 
+# Translating plain language into each tool's query syntax is the model's job.
+# User mode only, since the demo prompt is pinned.
+PLAIN_LANGUAGE_RULE = """
+
+PLAIN LANGUAGE
+
+The people you work for speak plain language and know nothing about search syntax. Translating what
+they mean into what each tool needs — Gmail search operators, JQL, a Notion search — is your job,
+never theirs. Work out dates from today's date, read "me" and "my" as the account these tools are
+connected as, and read "latest" or "last few" as newest first. When they mention something without
+naming it, find it yourself by listing and reading what is there. Never ask them for keywords, dates,
+operators or titles; ask a question back only when what they want is genuinely unclear, and answer
+the most likely reading first.
+For example, each showing a different move rather than a phrase to match:
+- "what did Priya send me this week?" → Gmail from:Priya newer_than:7d
+- "anything I haven't read today?" → Gmail is:unread newer_than:1d
+- "what's still on my plate?" → Jira assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC
+- "summarize my Notion" → list the pages, read the most recently edited ones, summarize them
+Use only the examples for systems this run can see.
+"""
+
+# Stops a run answering a different question when asked for a change it has no
+# tool for. User mode only.
+CHANGES_OFF_RULE = """- If the person asks for a change none of your tools can make (commenting on or updating an issue,
+  sending or drafting an email, editing a page), do not answer a different question instead. Say
+  plainly that changes are switched off for that source, and that they can turn them on with
+  "Allow changes" on the Connections page.
+"""
+
 
 def build_system_prompt(today: str, tool_names: list[str], src: Sources, can_write: bool) -> str:
     """Render the prompt for one run, appending the date and the tool inventory."""
-    if src.mode == MODE_USER:
+    if src.mode == MODE_USER or src.chosen:
         body = _user_mode_prompt(src, can_write)
     elif can_write:
         # Unreachable while the demo registry is read-only, but assembled from
@@ -319,24 +350,36 @@ def _user_mode_prompt(src: Sources, can_write: bool) -> str:
     """An agent promised three systems and given one spends its iterations
     discovering the lie, so user mode names exactly what exists."""
     connected = list(src.connected)
-    parts = [
-        PROMPT_HEAD,
-        f"4. For this run you can see {_format_source_list(connected)} — the "
-        f"{'system' if len(connected) == 1 else 'systems'} this user connected. "
-        "Unconnected systems and the\n   demo knowledge base do not exist here: never cite them, "
-        "and never invent their contents.\n",
-    ]
+    systems = "system" if len(connected) == 1 else "systems"
+    if src.chosen:
+        lead = (
+            f"4. For this run you can see {_format_source_list(connected)} — the {systems} the "
+            "user chose for this question. Other systems and\n   the knowledge base are out of "
+            "bounds here: never cite them, and never invent their contents.\n"
+        )
+    else:
+        lead = (
+            f"4. For this run you can see {_format_source_list(connected)} — the {systems} this "
+            "user connected. Unconnected systems and the\n   demo knowledge base do not exist "
+            "here: never cite them, and never invent their contents.\n"
+        )
+    parts = [PROMPT_HEAD, lead]
     parts += [SOURCE_GUIDES[source] for source in connected if source in SOURCE_GUIDES]
-    # Numbered 5 explicitly so the method has no hole where the demo knowledge
-    # base would sit; a model following a numbered list should find every step.
-    parts.append(
-        "5. There is no knowledge base for this run — it indexes only the demo workspace. Search "
-        "the\n   connected systems directly.\n"
-    )
+    # Item 5 is filled so the numbered method has no gap.
+    if src.chosen:
+        parts.append(
+            "5. There is no knowledge base for this run. Search the chosen systems directly.\n"
+        )
+    else:
+        parts.append(
+            "5. There is no knowledge base for this run — it indexes only the demo workspace. "
+            "Search the\n   connected systems directly.\n"
+        )
     parts.append(CROSS_SOURCE_GUIDE if len(connected) >= 2 else SINGLE_SOURCE_GUIDE)
     parts.append(PROMPT_RULES)
-    parts.append(WRITE_RULE if can_write else READ_ONLY_RULE)
+    parts.append((WRITE_RULE if can_write else READ_ONLY_RULE) + CHANGES_OFF_RULE)
     parts.append(PROMPT_TAIL)
+    parts.append(PLAIN_LANGUAGE_RULE)
     return "".join(parts)
 
 

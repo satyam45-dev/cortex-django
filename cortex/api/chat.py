@@ -42,6 +42,8 @@ MAX_REQUEST_BYTES = 64 * 1024
 # every loop iteration.
 MAX_MESSAGE_CHARS = 8000
 
+VALID_SOURCES = ("jira", "notion", "gmail")
+
 # The zero UUID, rejected explicitly — see the comment in `_conversation_id`.
 ZERO_UUID = UUID(int=0)
 
@@ -58,6 +60,7 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
     payload = _decode(request)
     message = _message(payload)
     conversation_id = _conversation_id(payload)
+    sources = _sources(payload)
 
     user = current_user(request)
     enqueuer = get_enqueuer()
@@ -103,6 +106,7 @@ def create_chat(request: HttpRequest) -> Status[ChatResponse]:
             query=message,
             status="pending",
             model=settings.LLM_MODEL,
+            sources=sources,
         )
         run_id = run.id
 
@@ -135,6 +139,12 @@ def _decode(request: HttpRequest) -> dict[str, Any]:
         raise BadRequest("invalid JSON body") from exc
     if not isinstance(decoded, dict):
         raise BadRequest("invalid JSON body")
+    # Go decodes `sources` into []string, so a wrong type is a decode error there.
+    raw_sources = decoded.get("sources")
+    if raw_sources is not None and not (
+        isinstance(raw_sources, list) and all(isinstance(s, str) for s in raw_sources)
+    ):
+        raise BadRequest("invalid JSON body")
     return decoded
 
 
@@ -162,6 +172,24 @@ def _conversation_id(payload: dict[str, Any]) -> UUID | None:
     if conversation_id == ZERO_UUID:
         raise BadRequest("conversation_id must not be the zero UUID")
     return conversation_id
+
+
+def _sources(payload: dict[str, Any]) -> list[str] | None:
+    """The sources this question is limited to, sorted and deduped. Absent means
+    every source; an empty list is refused rather than read as "none"."""
+    raw = payload.get("sources")
+    if raw is None:
+        return None
+    out: list[str] = []
+    for item in raw:
+        source = item.strip().lower()
+        if source not in VALID_SOURCES:
+            raise BadRequest(f"unknown source {json.dumps(source)}: use jira, notion or gmail")
+        if source not in out:
+            out.append(source)
+    if not out:
+        raise BadRequest("sources must name at least one of jira, notion or gmail")
+    return sorted(out)
 
 
 def _title(message: str) -> str:

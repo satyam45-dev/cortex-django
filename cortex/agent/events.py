@@ -87,6 +87,8 @@ class SourcesPayload(BaseModel):
     mode: str = ""
     # Always a JSON array, never null.
     connected: list[str] = []
+    # True when the question was limited to `connected`; omitted otherwise.
+    chosen: bool | None = None
 
 
 class RunStartedPayload(BaseModel):

@@ -147,7 +147,7 @@ class RegistryBuilder:
             missing = client.missing_write_permissions()
             if missing:
                 raise WritesUnavailable(
-                    "this Jira account is missing the permissions Cortex would need "
+                    "this Jira account is missing the permissions Crossread would need "
                     f"({', '.join(missing)}). Ask a site admin to grant them, then try again"
                 )
             return

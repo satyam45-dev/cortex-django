@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 _CHANGELOG_DATE_LAYOUTS = ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d")
 
 _NO_PROJECTS = (
-    "This Jira site has no projects visible to Cortex. Any issue search will "
+    "This Jira site has no projects visible to Crossread. Any issue search will "
     "return nothing, and that says nothing about whether the work exists."
 )
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol, runtime_checkable
@@ -157,6 +158,10 @@ class Registry:
 
     def names(self) -> list[str]:
         return list(self._names)
+
+    def filter(self, keep: Callable[[str], bool]) -> Registry:
+        """A registry holding only the tools whose names `keep` accepts."""
+        return Registry(*(tool for name, tool in self._by_name.items() if keep(name)))
 
     def write_names(self) -> list[str]:
         """Tools that propose writes. Empty means this run cannot write at all."""

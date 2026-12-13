@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from cortex import llm
 from cortex.actions import UNSETTLED_STATUSES
+from cortex.agent.chosen import NO_CHOSEN_SOURCES_REASON, restrict_sources
 from cortex.agent.citations import (
     CITATION_SCHEMA,
     MAX_EVIDENCE_IN_PROMPT,
@@ -169,10 +170,18 @@ class LLMKeyUnavailable(Exception):
 class NoUsableSources(Exception):
     """The owner has connections and every one of them is broken."""
 
-    def __init__(self, message: str, registry: Registry, sources: Sources) -> None:
+    def __init__(
+        self,
+        message: str,
+        registry: Registry,
+        sources: Sources,
+        reason: str | None = None,
+    ) -> None:
         super().__init__(message)
         self.registry = registry
         self.sources = sources
+        # What the person reads on the failed run; the remedy differs by cause.
+        self.reason = reason or NO_USABLE_SOURCES_REASON
 
 
 # Both are written to `agent_runs.error` and rendered by the trace panel.
@@ -393,10 +402,24 @@ class Orchestrator:
 
     def _resolve_environment(self, run_id: UUID) -> RunEnvironment | None:
         """Resolve a run's owner and tool registry. None when the run is gone."""
-        owner_id = self._resolve_owner(run_id)
-        if owner_id is None:
+        row = (
+            AgentRun.objects.filter(id=run_id)
+            .values_list("conversation__user_id", "sources")
+            .first()
+        )
+        if row is None:
             return None
+        owner_id, chosen = row
         registry, sources, unusable = self._resolve_registry(owner_id)
+        if unusable is None:
+            registry, sources, usable = restrict_sources(registry, sources, chosen)
+            if not usable:
+                unusable = NoUsableSources(
+                    "agent: none of the chosen sources is available",
+                    registry,
+                    sources,
+                    reason=NO_CHOSEN_SOURCES_REASON,
+                )
         return RunEnvironment(
             owner_id=owner_id, registry=registry, sources=sources, unusable=unusable
         )
@@ -411,16 +434,6 @@ class Orchestrator:
         except NoUsableSources as exc:
             return exc.registry, exc.sources, exc
         return registry, sources, None
-
-    def _resolve_owner(self, run_id: UUID) -> UUID | None:
-        """Read before the claim: the rows are immutable — the run and its
-        conversation were inserted together at enqueue — so nothing is lost."""
-        row = (
-            AgentRun.objects.filter(id=run_id)
-            .values_list("conversation__user_id", flat=True)
-            .first()
-        )
-        return row
 
     def _begin(
         self, run_id: UUID, owner_id: UUID, registry: Registry, sources: Sources
@@ -480,7 +493,9 @@ class Orchestrator:
                     system_prompt=state.system,
                     tools=state.registry.names(),
                     sources=SourcesPayload(
-                        mode=state.sources.mode, connected=list(state.sources.connected)
+                        mode=state.sources.mode,
+                        connected=list(state.sources.connected),
+                        chosen=state.sources.chosen or None,
                     ),
                     history=[EventMessage(role=row.role, content=row.content) for row in rows],
                 ),
@@ -566,7 +581,7 @@ class Orchestrator:
                 "agent: run has no usable sources",
                 extra={"run_id": str(state.run_id), "reason": str(unusable)},
             )
-            self._fail(state, NO_USABLE_SOURCES_REASON)
+            self._fail(state, unusable.reason)
             return
 
         # After the claim, so a keyless run is failed rather than left pending,
