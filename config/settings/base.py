@@ -230,6 +230,12 @@ API_BROWSER_URL = env("API_BROWSER_URL", default="").rstrip("/")
 
 GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID")
 GOOGLE_OAUTH_CLIENT_SECRET = env("GOOGLE_OAUTH_CLIENT_SECRET")
+# Mail for password links: Brevo's HTTPS API when BREVO_API_KEY is set, else SMTP.
+SMTP_ADDR = env("SMTP_ADDR", default="")
+SMTP_USERNAME = env("SMTP_USERNAME", default="")
+SMTP_PASSWORD = env("SMTP_PASSWORD", default="")
+SMTP_FROM = env("SMTP_FROM", default="")
+BREVO_API_KEY = env("BREVO_API_KEY", default="")
 AUTH_ALLOWED_EMAILS = [e.lower() for e in env_list("AUTH_ALLOWED_EMAILS")]
 ADMIN_EMAILS = [e.lower() for e in env_list("ADMIN_EMAILS")]
 AUTH_API_TOKEN = env("AUTH_API_TOKEN")

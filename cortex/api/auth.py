@@ -18,7 +18,15 @@ from cortex.models import User
 logger = logging.getLogger(__name__)
 
 # These two exist to create what this checks for.
-EXEMPT_PATHS = frozenset({"/api/auth/google/login", "/api/auth/google/callback"})
+EXEMPT_PATHS = frozenset(
+    {
+        "/api/auth/google/login",
+        "/api/auth/google/callback",
+        "/api/auth/password/login",
+        "/api/auth/password/link",
+        "/api/auth/password/set",
+    }
+)
 
 BEARER_PREFIX = "Bearer "
 
