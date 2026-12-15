@@ -6,7 +6,7 @@ import base64
 import json
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -120,8 +120,10 @@ class JiraClient:
         self,
         *,
         base_url: str,
-        email: str,
-        api_token: str,
+        email: str = "",
+        api_token: str = "",
+        access_token: Callable[[], str] | None = None,
+        site_url: str = "",
         http_client: httpx.Client | None = None,
         max_retries: int = 0,
         min_interval: float = 0.0,
@@ -130,16 +132,24 @@ class JiraClient:
         base = base_url.strip().rstrip("/")
         if not base:
             raise ValueError("jira: base_url is required")
-        if not email.strip():
+        # An OAuth connection passes access_token instead: each request asks it
+        # for a current bearer, so a token expiring mid-run is refreshed.
+        if access_token is None and not email.strip():
             raise ValueError("jira: email is required")
-        if not api_token.strip():
+        if access_token is None and not api_token.strip():
             raise ValueError("jira: api_token is required")
         self.base_url = base
+        # Where browse links point: the site itself, also for an OAuth
+        # connection whose requests go through Atlassian's gateway.
+        self.site_url = site_url.strip().rstrip("/") or base
 
         credential = base64.b64encode(f"{email}:{api_token}".encode()).decode("ascii")
 
         def authorize(request: httpx.Request) -> None:
-            request.headers["Authorization"] = f"Basic {credential}"
+            if access_token is not None:
+                request.headers["Authorization"] = f"Bearer {access_token()}"
+            else:
+                request.headers["Authorization"] = f"Basic {credential}"
 
         self._http = Client(
             name=SOURCE_JIRA,
@@ -159,7 +169,7 @@ class JiraClient:
 
     def browse_url(self, key: str) -> str:
         """The human-facing URL a citation clicks through to."""
-        return f"{self.base_url}/browse/{quote(key, safe='')}"
+        return f"{self.site_url}/browse/{quote(key, safe='')}"
 
     def get(self, path: str, params: Mapping[str, Any] | None = None) -> Any:
         return self._http.get(path, params)

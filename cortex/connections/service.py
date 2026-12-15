@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, fields
+import logging
+from dataclasses import asdict, dataclass, fields, replace
 from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -12,6 +13,8 @@ from uuid import UUID
 from cortex.agent.prompt import MODE_DEMO, MODE_USER
 from cortex.keys.cipher import Cipher, UnusableCredentials, build_cipher
 from cortex.models import User, UserConnection
+
+logger = logging.getLogger(__name__)
 
 SOURCE_JIRA = "jira"
 SOURCE_NOTION = "notion"
@@ -49,11 +52,21 @@ class JiraCredentials:
     base_url: str = ""
     email: str = ""
     api_token: str = ""
+    # Set by the OAuth connect flow instead of email and api_token.
+    cloud_id: str = ""
+    refresh_token: str = ""
+
+    @property
+    def oauth(self) -> bool:
+        return bool(self.refresh_token)
 
 
 @dataclass(frozen=True)
 class NotionCredentials:
+    # A pasted secret or an OAuth access token.
     token: str = ""
+    # Kept in case Notion starts expiring tokens.
+    refresh_token: str = ""
 
 
 @dataclass(frozen=True)
@@ -127,7 +140,12 @@ class ConnectionService:
         row = UserConnection.objects.filter(user_id=user_id, source=source).first()
         if row is None:
             raise NoConnectionError("connections: no connection on file")
-        plaintext = self._cipher.decrypt(bytes(row.credentials_ciphertext))
+        return self._decode(bytes(row.credentials_ciphertext), cls)
+
+    def _decode[C: (JiraCredentials, NotionCredentials, GmailCredentials)](
+        self, ciphertext: bytes, cls: type[C]
+    ) -> C:
+        plaintext = self._cipher.decrypt(ciphertext)
         try:
             decoded = json.loads(plaintext)
         except ValueError as exc:
@@ -136,6 +154,29 @@ class ConnectionService:
             raise UnusableCredentials("connections: stored credentials are unusable")
         known = {field.name for field in fields(cls)}
         return cls(**{key: value for key, value in decoded.items() if key in known})
+
+    def rotate_jira_refresh_token(self, user_id: UUID, old: str, new: str) -> bool:
+        """Store Atlassian's rotated refresh token. Compare-and-swap on the
+        ciphertext: if someone reconnected meanwhile, theirs wins."""
+        row = UserConnection.objects.filter(user_id=user_id, source=SOURCE_JIRA).first()
+        if row is None:
+            return False
+        current = bytes(row.credentials_ciphertext)
+        credentials = self._decode(current, JiraCredentials)
+        if credentials.refresh_token != old:
+            return False
+        ciphertext = self._cipher.encrypt(
+            json.dumps(asdict(replace(credentials, refresh_token=new)))
+        )
+        swapped = UserConnection.objects.filter(
+            user_id=user_id, source=SOURCE_JIRA, credentials_ciphertext=current
+        ).update(credentials_ciphertext=ciphertext)
+        if not swapped:
+            logger.error(
+                "connections: rotated jira refresh token was not saved",
+                extra={"user_id": str(user_id)},
+            )
+        return swapped == 1
 
     # ---------------------------------------------------------------- status --
 

@@ -230,6 +230,12 @@ API_BROWSER_URL = env("API_BROWSER_URL", default="").rstrip("/")
 
 GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID")
 GOOGLE_OAUTH_CLIENT_SECRET = env("GOOGLE_OAUTH_CLIENT_SECRET")
+# One-click "Connect Jira" and "Connect Notion"; without them, tokens are pasted.
+ATLASSIAN_OAUTH_CLIENT_ID = env("ATLASSIAN_OAUTH_CLIENT_ID", default="")
+ATLASSIAN_OAUTH_CLIENT_SECRET = env("ATLASSIAN_OAUTH_CLIENT_SECRET", default="")
+NOTION_OAUTH_CLIENT_ID = env("NOTION_OAUTH_CLIENT_ID", default="")
+NOTION_OAUTH_CLIENT_SECRET = env("NOTION_OAUTH_CLIENT_SECRET", default="")
+
 # Mail for password links: Brevo's HTTPS API when BREVO_API_KEY is set, else SMTP.
 SMTP_ADDR = env("SMTP_ADDR", default="")
 SMTP_USERNAME = env("SMTP_USERNAME", default="")

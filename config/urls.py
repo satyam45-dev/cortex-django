@@ -15,6 +15,7 @@ from cortex.api import (  # noqa: F401  isort:skip
     connection_writes,
     connections,
     connections_gmail,
+    connections_oauth,
     conversations,
     documents,
     passwordviews,

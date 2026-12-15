@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 from uuid import UUID
 
 import httpx
@@ -11,7 +12,9 @@ from django.conf import settings
 from cortex.actions import ActionRegistry
 from cortex.agent.orchestrator import NoUsableSources
 from cortex.agent.prompt import MODE_DEMO, MODE_USER, Sources
+from cortex.auth.oauth import OAuthError as AuthOAuthError
 from cortex.connections.gmail import build_client, build_token_source
+from cortex.connections.oauthapps import AtlassianTokens, atlassian_configured, jira_api_base
 from cortex.connections.service import (
     MODE_NONE,
     SOURCE_GMAIL,
@@ -128,20 +131,18 @@ class RegistryBuilder:
         if source == SOURCE_JIRA:
             jira = self._service.load(user_id, SOURCE_JIRA, JiraCredentials)
             try:
-                base_url = validate_jira_base_url(jira.base_url)
+                # Paced like the paste flow rather than like a run: a person is
+                # watching a toggle, so it gets one more attempt and then an answer.
+                client, _ = jira_client(
+                    user_id,
+                    jira,
+                    http_client=httpx.Client(timeout=READINESS_TIMEOUT),
+                    max_retries=READINESS_MAX_RETRIES,
+                    min_interval=READINESS_MIN_INTERVAL,
+                    max_retry_delay=READINESS_RETRY_DELAY,
+                )
             except ValueError as exc:
                 raise WritesUnavailable(str(exc)) from exc
-            # Paced like the paste flow rather than like a run: a person is
-            # watching a toggle, so it gets one more attempt and then an answer.
-            client = JiraClient(
-                base_url=base_url,
-                email=jira.email,
-                api_token=jira.api_token,
-                http_client=httpx.Client(timeout=READINESS_TIMEOUT),
-                max_retries=READINESS_MAX_RETRIES,
-                min_interval=READINESS_MIN_INTERVAL,
-                max_retry_delay=READINESS_RETRY_DELAY,
-            )
             # A transport failure propagates: unreachable right now is not the
             # same as unauthorized, and the handler answers "try again".
             missing = client.missing_write_permissions()
@@ -192,16 +193,19 @@ class RegistryBuilder:
     def _jira(self, user_id: UUID, info: Info) -> SourceClients:
         credentials = self._load(user_id, SOURCE_JIRA, JiraCredentials)
         try:
-            # Re-vetted at construction, not only at paste time, so a stored URL
-            # that predates the paste check cannot point a run at an internal host.
-            base_url = validate_jira_base_url(credentials.base_url)
-            # No project pin: JIRA_PROJECTS protects the shared demo workspace's
-            # crawl, and a user's own site is theirs to search.
-            client = JiraClient(
-                base_url=base_url, email=credentials.email, api_token=credentials.api_token
-            )
+            client, tokens = jira_client(user_id, credentials)
         except ValueError as exc:
             raise _Broken(str(exc)) from exc
+        if tokens is not None:
+            # Eager refresh: find a revoked grant while the connection can be marked.
+            try:
+                tokens.access_token()
+            except AuthOAuthError as exc:
+                if not exc.permanent():
+                    raise
+                raise _Broken(
+                    f"Jira access was revoked or expired — reconnect Jira ({exc})"
+                ) from exc
         return SourceClients(source=SOURCE_JIRA, client=client, writes_enabled=info.writes_enabled)
 
     def _notion(self, user_id: UUID, info: Info) -> SourceClients:
@@ -249,6 +253,39 @@ class RegistryBuilder:
             raise _Vanished from exc
         except UnusableCredentials as exc:
             raise _Broken(UNDECRYPTABLE) from exc
+
+
+def jira_client(
+    user_id: UUID, credentials: JiraCredentials, **transport: Any
+) -> tuple[JiraClient, AtlassianTokens | None]:
+    """Basic auth for a pasted API token, Atlassian's gateway plus a refreshing bearer for OAuth."""
+    if not credentials.oauth:
+        # Re-vetted here, not only at paste time, so a stored URL cannot point
+        # a run at an internal host.
+        base_url = validate_jira_base_url(credentials.base_url)
+        client = JiraClient(
+            base_url=base_url,
+            email=credentials.email,
+            api_token=credentials.api_token,
+            **transport,
+        )
+        return client, None
+    if not atlassian_configured():
+        raise ValueError(
+            "this server no longer has its Atlassian app configured — connect Jira with an "
+            "API token instead"
+        )
+    if not credentials.cloud_id:
+        raise ValueError("stored Jira connection has no site — reconnect Jira")
+    tokens = AtlassianTokens(user_id, credentials.refresh_token)
+    # A fixed gateway, nothing to vet; the site URL only feeds browse links.
+    client = JiraClient(
+        base_url=jira_api_base(credentials.cloud_id),
+        site_url=credentials.base_url,
+        access_token=tokens.access_token,
+        **transport,
+    )
+    return client, tokens
 
 
 class _Broken(Exception):

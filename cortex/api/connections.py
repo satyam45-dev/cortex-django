@@ -29,6 +29,7 @@ from cortex.connections import (
     valid_source,
     validate_jira_base_url,
 )
+from cortex.connections.oauthapps import atlassian_configured, notion_configured
 from cortex.connections.service import STATUS_ERROR
 from cortex.rag.factory import demo_source_names
 from cortex.tools.jira import JiraAPIError, JiraClient
@@ -235,7 +236,11 @@ def connections_overview(
         demo_available=available,
         demo_sources=service.demo_sources() if available else None,
         indexing_available=bool(settings.OPENAI_API_KEY) and bool(demo_source_names()),
-        one_click={SOURCE_JIRA: False, SOURCE_NOTION: False, SOURCE_GMAIL: True},
+        one_click={
+            SOURCE_JIRA: atlassian_configured(),
+            SOURCE_NOTION: notion_configured(),
+            SOURCE_GMAIL: True,
+        },
     )
 
 
