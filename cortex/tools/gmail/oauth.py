@@ -28,6 +28,9 @@ SCOPE_INSERT = "https://www.googleapis.com/auth/gmail.insert"
 # Requested ONLY when a user explicitly enables writes, never bundled into the
 # read connection, so a user who never enabled writes holds no token that sends.
 SCOPE_SEND = "https://www.googleapis.com/auth/gmail.send"
+# Saving drafts. Asked for alongside SCOPE_SEND; a connection made before
+# drafts existed lacks it and has no draft tool until it reconnects.
+SCOPE_COMPOSE = "https://www.googleapis.com/auth/gmail.compose"
 # Creating the fixture label fails with a 403 without this.
 SCOPE_LABELS = "https://www.googleapis.com/auth/gmail.labels"
 

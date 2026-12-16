@@ -251,6 +251,13 @@ def mode(connection_count: int, use_demo: bool) -> str:
     return MODE_NONE
 
 
+def gmail_can_draft(credentials: GmailCredentials) -> bool:
+    """Whether a stored Gmail credential can save drafts (the compose scope)."""
+    from cortex.tools.gmail.oauth import SCOPE_COMPOSE
+
+    return SCOPE_COMPOSE in credentials.scopes.split()
+
+
 def gmail_can_send(credentials: GmailCredentials) -> bool:
     """Whether a stored Gmail credential carries the send scope."""
     from cortex.tools.gmail.oauth import SCOPE_SEND

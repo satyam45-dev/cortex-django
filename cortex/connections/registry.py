@@ -28,6 +28,7 @@ from cortex.connections.service import (
     NoConnectionError,
     NotionCredentials,
     build_connection_service,
+    gmail_can_draft,
     gmail_can_send,
     mode,
     validate_jira_base_url,
@@ -240,6 +241,7 @@ class RegistryBuilder:
             source=SOURCE_GMAIL,
             client=build_client(source),
             gmail_sender=info.identity.get("email", ""),
+            gmail_can_draft=gmail_can_draft(credentials),
             writes_enabled=info.writes_enabled and gmail_can_send(credentials),
             allowed_domains=tuple(settings.GMAIL_SEND_ALLOWED_DOMAINS),
         )

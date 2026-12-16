@@ -431,3 +431,17 @@ def test_every_write_tool_is_marked_as_proposing() -> None:
     assert len(built) == 7
     for tool in built:
         assert callable(tool.proposes_write)
+
+
+def test_a_draft_proposes_gmail_draft_with_the_same_message() -> None:
+    upstream = ReadOnlyUpstream({})
+    tools = gmail_write_tools(
+        gmail_client(upstream), WriteConfig(sender="me@x.test", can_draft=True)
+    )
+    assert [t.name for t in tools] == ["gmail_send_email", "gmail_create_draft"]
+    proposal = proposal_of(
+        tools[1].execute(json.dumps({"to": ["a@y.test"], "subject": "Hi", "body_markdown": "x"}))
+    )
+    assert upstream.requests == []
+    assert proposal.action == "gmail.draft"
+    assert proposal.summary == 'save a draft email from me@x.test to a@y.test, subject "Hi"'

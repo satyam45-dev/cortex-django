@@ -14,6 +14,7 @@ from cortex.tools.gmail.client import (
 from cortex.tools.gmail.mime import MAX_BODY_CHARS, Message, extract_body, strip_html
 from cortex.tools.gmail.oauth import (
     REFRESH_SKEW,
+    SCOPE_COMPOSE,
     SCOPE_INSERT,
     SCOPE_LABELS,
     SCOPE_READONLY,
@@ -46,6 +47,7 @@ __all__ = [
     "MAX_SEARCH_RESULTS",
     "PROFILE_PATH",
     "REFRESH_SKEW",
+    "SCOPE_COMPOSE",
     "SCOPE_INSERT",
     "SCOPE_LABELS",
     "SCOPE_READONLY",

@@ -16,7 +16,7 @@ from cortex.auth import oidc as oidc_module
 from cortex.connections import ConnectionService, GmailCredentials
 from cortex.keys.cipher import build_cipher
 from cortex.models import User, UserConnection
-from cortex.tools.gmail import API_BASE_URL, PROFILE_PATH, SCOPE_READONLY, SCOPE_SEND
+from cortex.tools.gmail import API_BASE_URL, PROFILE_PATH, SCOPE_COMPOSE, SCOPE_READONLY, SCOPE_SEND
 from tests import fakegoogle as google
 
 pytestmark = pytest.mark.django_db
@@ -88,13 +88,13 @@ def test_connecting_asks_only_to_read(api_client: Client) -> None:
     assert "nonce" not in query
 
 
-def test_turning_writes_on_asks_for_both_scopes(api_client: Client) -> None:
-    """Both, not just send: Google's grant replaces the previous one, so asking
+def test_turning_writes_on_asks_for_read_send_and_drafts(api_client: Client) -> None:
+    """Read too, not just send: Google's grant replaces the previous one, so asking
     for send alone would produce a token that can no longer read."""
     response = api_client.get(CONNECT + "?writes=1")
 
     assert parse_qs(urlparse(response["Location"]).query)["scope"] == [
-        f"{SCOPE_READONLY} {SCOPE_SEND}"
+        f"{SCOPE_READONLY} {SCOPE_SEND} {SCOPE_COMPOSE}"
     ]
 
 

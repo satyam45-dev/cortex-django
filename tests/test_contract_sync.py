@@ -139,7 +139,7 @@ def test_every_tool_definition_matches_the_go_backends_word_for_word() -> None:
         *gt.new_tools(None),  # type: ignore[arg-type]
         *jw.new_write_tools(None),  # type: ignore[arg-type]
         *nw.new_write_tools(None),  # type: ignore[arg-type]
-        *gw.new_write_tools(None, gw.WriteConfig(sender="me@example.com")),  # type: ignore[arg-type]
+        *gw.new_write_tools(None, gw.WriteConfig(sender="me@example.com", can_draft=True)),  # type: ignore[arg-type]
     ]
     golden = json.loads((Path(__file__).parent / "golden" / "go_tools.json").read_text())
     assert [

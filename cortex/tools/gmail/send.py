@@ -16,6 +16,7 @@ from cortex.tools.gmail.client import GmailClient, normalize_message_id
 from cortex.tools.gmail.mime import Message
 
 SEND_PATH = "/gmail/v1/users/me/messages/send"
+DRAFTS_PATH = "/gmail/v1/users/me/drafts"
 
 # Wrap base64 bodies at the RFC 2045 line length.
 BASE64_LINE = 76
@@ -100,6 +101,25 @@ def send_message(client: GmailClient, msg: OutgoingMessage) -> tuple[str, str]:
     return (
         message_id if isinstance(message_id, str) else "",
         thread_id if isinstance(thread_id, str) else "",
+    )
+
+
+def create_draft(client: GmailClient, msg: OutgoingMessage) -> tuple[str, str]:
+    """Save a message to Drafts, returning the draft id and its message id.
+    Nothing is sent."""
+    raw = build_outgoing(msg, datetime.now(UTC))
+    message: dict[str, Any] = {"raw": base64.urlsafe_b64encode(raw.encode()).decode()}
+    if msg.thread_id:
+        message["threadId"] = msg.thread_id
+    created = client.transport.post(DRAFTS_PATH, {"message": message})
+    if not isinstance(created, Mapping):
+        return "", ""
+    inner = created.get("message")
+    draft_id = created.get("id")
+    message_id = inner.get("id") if isinstance(inner, Mapping) else ""
+    return (
+        draft_id if isinstance(draft_id, str) else "",
+        message_id if isinstance(message_id, str) else "",
     )
 
 

@@ -20,7 +20,7 @@ from cortex.connections import (
     gmail_can_send,
 )
 from cortex.connections.gmail import validate_gmail
-from cortex.tools.gmail import SCOPE_READONLY, SCOPE_SEND, Token
+from cortex.tools.gmail import SCOPE_COMPOSE, SCOPE_READONLY, SCOPE_SEND, Token
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ def gmail_connect(request: HttpRequest) -> HttpResponse:
         intent = INTENT_WRITE
         # Both scopes: Google's grant REPLACES the previous one, so asking for
         # send alone yields a token that can send mail but no longer read it.
-        scopes = [SCOPE_READONLY, SCOPE_SEND]
+        scopes = [SCOPE_READONLY, SCOPE_SEND, SCOPE_COMPOSE]
 
     extra = {"access_type": "offline", "prompt": "consent"}
     # Open Google on the signed-in account so the usual mailbox is one click;

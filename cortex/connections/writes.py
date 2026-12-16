@@ -41,6 +41,8 @@ class SourceClients:
     # precondition: a Gmail token without the send scope arrives here as False.
     writes_enabled: bool = False
     allowed_domains: tuple[str, ...] = field(default_factory=tuple)
+    # Whether the stored Gmail token carries the compose scope.
+    gmail_can_draft: bool = False
 
     def tools(self) -> list[Tool]:
         """The read tools always; the write tools only with writes enabled."""
@@ -72,4 +74,8 @@ class SourceClients:
     def write_config(self) -> WriteConfig:
         """Shared by the send tool and its writer so both enforce the same
         sender and the same allowlist."""
-        return WriteConfig(sender=self.gmail_sender, allowed_domains=self.allowed_domains)
+        return WriteConfig(
+            sender=self.gmail_sender,
+            allowed_domains=self.allowed_domains,
+            can_draft=self.gmail_can_draft,
+        )

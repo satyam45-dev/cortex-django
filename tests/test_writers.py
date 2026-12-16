@@ -345,3 +345,27 @@ def test_notion_create_page_posts_then_appends_the_remainder() -> None:
     assert len(upstream.bodies("PATCH", f"/v1/blocks/{created_id}/children")[0]["children"]) == 20
     assert outcome.detail["url"] == "https://notion.so/new"
     assert outcome.summary == 'the Notion page "Postmortem" was created'
+
+
+DRAFTS_PATH = "/gmail/v1/users/me/drafts"
+
+
+def test_gmail_draft_saves_to_drafts_and_sends_nothing() -> None:
+    upstream = Upstream(
+        {("POST", DRAFTS_PATH): {"id": "r-1", "message": {"id": "m-1", "threadId": "t"}}}
+    )
+    writers = writers_for(upstream, "gmail", WriteConfig(sender="me@x.test", can_draft=True))
+    outcome = writers["gmail.draft"].execute(
+        json.dumps({"to": ["a@y.test"], "subject": "Hello", "body": "Hi", "thread_id": "t"})
+    )
+
+    body = upstream.bodies("POST", DRAFTS_PATH)[0]
+    assert body["message"]["threadId"] == "t"
+    assert "From: me@x.test" in base64.urlsafe_b64decode(body["message"]["raw"]).decode()
+    assert not upstream.bodies("POST", SEND_PATH)
+    assert outcome.detail["draft_id"] == "r-1" and outcome.detail["message_id"] == "m-1"
+    assert outcome.summary == 'a draft to a@y.test with the subject "Hello" was saved to Drafts'
+
+
+def test_without_the_compose_scope_there_is_no_draft_writer() -> None:
+    assert "gmail.draft" not in writers_for(Upstream({}), "gmail")
