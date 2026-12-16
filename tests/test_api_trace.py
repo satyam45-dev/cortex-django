@@ -326,3 +326,18 @@ def test_every_marker_in_the_answer_resolves_to_a_trace_citation(
     assert in_answer == in_trace == ["[1]", "[2]"]
     assert [citation["external_id"] for citation in body["citations"]] == ["ATLAS-12", "ATLAS-31"]
     assert body["citations"][0]["url"] == "https://example.test/browse/ATLAS-12"
+
+
+def test_citations_come_in_marker_number_order_not_insertion_order(
+    user: User, api_client: Client
+) -> None:
+    """A run's citations are inserted in one transaction and share created_at,
+    so the order is the marker's number, as the Go backend sorts: [2] before [10]."""
+    run = a_full_run(user)
+    item = Evidence.objects.get(agent_run=run)
+    for marker in ("[10]", "[2]", "odd"):
+        Citation.objects.create(agent_run=run, evidence=item, marker=marker, claim_text="c")
+    Citation.objects.filter(agent_run=run).update(created_at=timezone.now())
+
+    body = api_client.get(f"/api/runs/{run.id}/trace").json()
+    assert [c["marker"] for c in body["citations"]] == ["[1]", "[2]", "[10]", "odd"]

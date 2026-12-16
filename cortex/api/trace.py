@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from django.db.models import F, Func, IntegerField, Value
+from django.db.models.functions import Cast, NullIf
 from django.http import HttpRequest
 
 from cortex.agent.trace import assemble_trace
@@ -37,7 +39,20 @@ def get_run_trace(request: HttpRequest, run_id: str) -> dict[str, Any]:
     citations = (
         Citation.objects.filter(agent_run_id=parsed)
         .select_related("evidence")
-        .order_by("created_at", "id")
+        # Numeric marker order ([2] before [10]), as Go sorts: a run's citations
+        # share one created_at, so time cannot order them.
+        .annotate(
+            marker_number=Cast(
+                NullIf(
+                    Func(
+                        F("marker"), Value(r"\D"), Value(""), Value("g"), function="regexp_replace"
+                    ),
+                    Value(""),
+                ),
+                IntegerField(),
+            )
+        )
+        .order_by(F("marker_number").asc(nulls_last=True), "marker")
     )
 
     return assemble_trace(run, list(events), list(tool_calls), list(evidence), list(citations))

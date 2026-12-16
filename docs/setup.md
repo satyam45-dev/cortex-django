@@ -61,6 +61,12 @@ describe the new schema.
 A database created before this change was built from Django's own migrations.
 Drop it and run `make migrate` again.
 
+To run the Go backend on the same database, it also needs its job-queue tables,
+which come from River's own migrator, not goose. From the Go repository run
+`make migrate` there (River and goose both), or after migrating here:
+`cd backend && go run ./cmd/rivermigrate --database-url "$DATABASE_URL"`.
+This backend ignores those tables.
+
 ## 4. Run
 
 Three processes, in three terminals:
