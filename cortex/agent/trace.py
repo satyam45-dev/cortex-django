@@ -15,7 +15,11 @@ def rfc3339(value: datetime | None) -> str | None:
     in the year 1" are different claims."""
     if value is None:
         return None
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    text = value.astimezone(UTC).isoformat().removesuffix("+00:00")
+    # Trailing zeros trimmed, as Go's RFC3339Nano writes: .97288Z, not .972880Z.
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text + "Z"
 
 
 def assemble_trace(

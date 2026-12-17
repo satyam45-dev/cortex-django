@@ -341,3 +341,18 @@ def test_citations_come_in_marker_number_order_not_insertion_order(
 
     body = api_client.get(f"/api/runs/{run.id}/trace").json()
     assert [c["marker"] for c in body["citations"]] == ["[1]", "[2]", "[10]", "odd"]
+
+
+@pytest.mark.parametrize(
+    ("micro", "expected"),
+    [
+        (972880, "12:00:00.97288Z"),
+        (500000, "12:00:00.5Z"),
+        (0, "12:00:00Z"),
+        (123456, "12:00:00.123456Z"),
+    ],
+)
+def test_timestamps_trim_trailing_zeros_like_go(micro: int, expected: str) -> None:
+    from cortex.agent.trace import rfc3339
+
+    assert rfc3339(datetime(2026, 1, 2, 12, 0, 0, micro, tzinfo=UTC)) == "2026-01-02T" + expected

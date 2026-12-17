@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from django.core.exceptions import ImproperlyConfigured
+from kombu import Exchange, Queue  # type: ignore[import-untyped]
 
 from config.settings.dotenv import load_dotenv
 
@@ -168,6 +169,12 @@ CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_DEFAULT_QUEUE = "agent_runs"
+# Declared so a worker started without -Q consumes all three queues.
+# Each needs its own exchange and key, or every task fans out to all three.
+CELERY_TASK_QUEUES = [
+    Queue(name, Exchange(name), routing_key=name)
+    for name in ("agent_runs", "write_actions", "index_source")
+]
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
 # Explicit, not autodiscovered: cortex.tasks.__init__ is deliberately

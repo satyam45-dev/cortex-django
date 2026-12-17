@@ -178,3 +178,14 @@ def test_gmail_connect_opens_on_the_signed_in_account(api_client: Client, user: 
 
     response = api_client.get("/api/connections/gmail/connect")
     assert parse_qs(urlparse(response["Location"]).query)["login_hint"] == [user.email]
+
+
+def test_api_timestamps_keep_microseconds_as_go_writes_them(api_client: Client, user: User) -> None:
+    from datetime import UTC, datetime
+
+    conversation = Conversation.objects.create(user=user, title="q")
+    Conversation.objects.filter(id=conversation.id).update(
+        created_at=datetime(2026, 1, 2, 3, 4, 5, 129304, tzinfo=UTC)
+    )
+    row = by_id(api_client)[str(conversation.id)]
+    assert row["created_at"] == "2026-01-02T03:04:05.129304Z"

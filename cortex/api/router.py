@@ -3,18 +3,38 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Any
 
 from django.http import Http404, HttpRequest, HttpResponse
 from ninja import NinjaAPI
 from ninja.errors import AuthenticationError, ValidationError
+from ninja.renderers import JSONRenderer
+from ninja.responses import NinjaJSONEncoder
 
+from cortex.agent.trace import rfc3339
 from cortex.api.auth import CortexAuth
 from cortex.api.errors import ApiError
 
 logger = logging.getLogger(__name__)
 
+
+class _Encoder(NinjaJSONEncoder):
+    """Full-precision UTC timestamps, as Go writes them. Django's encoder cuts
+    to milliseconds, so the two backends disagreed about the same row."""
+
+    def default(self, o: Any) -> Any:
+        if isinstance(o, datetime):
+            return rfc3339(o)
+        return super().default(o)
+
+
+class _Renderer(JSONRenderer):
+    encoder_class = _Encoder
+
+
 api = NinjaAPI(
+    renderer=_Renderer(),
     urls_namespace="api",
     docs_url=None,
     openapi_url=None,
